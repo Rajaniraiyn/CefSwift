@@ -1,0 +1,4119 @@
+{
+ "machine": {
+  "model": "Mac14,2",
+  "chip": "Apple M2",
+  "memory_gib": 8.0,
+  "macos": "27.2.1 (26B131)",
+  "power": "AC Power",
+  "low_power_mode": false,
+  "date": "2026-11-29 03:58 IST"
+ },
+ "options": {
+  "cefswift": "Browser-56.app",
+  "cefswift_args": "",
+  "cefswift_name": "cefswift-before",
+  "chrome": "/Applications/Google Chrome.app",
+  "browsers": "cefswift-before",
+  "runs": "3",
+  "launch_runs": "5",
+  "tabs": "1,10,16",
+  "settle": "20.0",
+  "cpu_window": "30.0",
+  "timeout": "120.0",
+  "port": "8765",
+  "max_load": "3.0",
+  "quiet_timeout": "600",
+  "purge": "False",
+  "size_only": "[]",
+  "json": "ab-before.json"
+ },
+ "browsers": {
+  "cefswift-before": {
+   "version": "1.0",
+   "app": "/private/tmp/claude-501/-Users-raja-Projects-raj-CefSwift/4013ce4c-7cf8-4927-853f-8e0b25ce3136/scratchpad/perf/Browser-56.app",
+   "size": {
+    "allocated": 372658176,
+    "logical": 371763489
+   },
+   "launch": {
+    "first": [
+     611.469030380249,
+     629.3928623199463,
+     604.5758724212646,
+     584.9790573120117,
+     504.11200523376465
+    ],
+    "relaunch": [
+     498.3351230621338,
+     606.6999435424805,
+     609.7028255462646,
+     609.5349788665771,
+     602.8940677642822
+    ],
+    "first_load_average": [
+     2.13,
+     2.13,
+     2.13,
+     2.28,
+     2.28
+    ],
+    "relaunch_load_average": [
+     2.28,
+     2.28,
+     2.28,
+     2.26,
+     2.26
+    ]
+   },
+   "tabs": {
+    "1": [
+     {
+      "tabs": 1,
+      "load_average": 2.26,
+      "loaded": 1,
+      "load_seconds": 0.5612058639526367,
+      "idle": {
+       "total": 306555272,
+       "processes": [
+        {
+         "pid": 89511,
+         "kind": "gpu-process",
+         "footprint": 116720888
+        },
+        {
+         "pid": 89506,
+         "kind": "Browser",
+         "footprint": 84608632
+        },
+        {
+         "pid": 89516,
+         "kind": "renderer",
+         "footprint": 35996992
+        },
+        {
+         "pid": 89518,
+         "kind": "renderer",
+         "footprint": 21808448
+        },
+        {
+         "pid": 89515,
+         "kind": "renderer",
+         "footprint": 17007984
+        },
+        {
+         "pid": 89519,
+         "kind": "renderer",
+         "footprint": 12109048
+        },
+        {
+         "pid": 89512,
+         "kind": "utility:NetworkService",
+         "footprint": 11945016
+        },
+        {
+         "pid": 89513,
+         "kind": "utility:StorageService",
+         "footprint": 6292416
+        },
+        {
+         "pid": 89514,
+         "kind": "SetStoreUpdateService",
+         "footprint": 2670904
+        }
+       ],
+       "pressure": 1
+      },
+      "cpu_percent": 1.5366662500000012,
+      "cpu_processes": [
+       {
+        "pid": 89506,
+        "kind": "Browser",
+        "cpu_percent": 1.02
+       },
+       {
+        "pid": 89516,
+        "kind": "renderer",
+        "cpu_percent": 0.166
+       },
+       {
+        "pid": 89518,
+        "kind": "renderer",
+        "cpu_percent": 0.137
+       },
+       {
+        "pid": 89512,
+        "kind": "utility:NetworkService",
+        "cpu_percent": 0.114
+       },
+       {
+        "pid": 89511,
+        "kind": "gpu-process",
+        "cpu_percent": 0.099
+       },
+       {
+        "pid": 89519,
+        "kind": "renderer",
+        "cpu_percent": 0.0
+       },
+       {
+        "pid": 89515,
+        "kind": "renderer",
+        "cpu_percent": 0.0
+       },
+       {
+        "pid": 89513,
+        "kind": "utility:StorageService",
+        "cpu_percent": 0.0
+       },
+       {
+        "pid": 89514,
+        "kind": "SetStoreUpdateService",
+        "cpu_percent": 0.0
+       }
+      ],
+      "load_average_after_cpu": 2.06
+     },
+     {
+      "tabs": 1,
+      "load_average": 2.06,
+      "loaded": 1,
+      "load_seconds": 0.5962069034576416,
+      "idle": {
+       "total": 305736168,
+       "processes": [
+        {
+         "pid": 89653,
+         "kind": "gpu-process",
+         "footprint": 118080808
+        },
+        {
+         "pid": 89650,
+         "kind": "Browser",
+         "footprint": 84559480
+        },
+        {
+         "pid": 89660,
+         "kind": "renderer",
+         "footprint": 36144472
+        },
+        {
+         "pid": 89662,
+         "kind": "renderer",
+         "footprint": 22070736
+        },
+        {
+         "pid": 89659,
+         "kind": "renderer",
+         "footprint": 17040704
+        },
+        {
+         "pid": 89663,
+         "kind": "renderer",
+         "footprint": 12158152
+        },
+        {
+         "pid": 89654,
+         "kind": "utility:NetworkService",
+         "footprint": 9307168
+        },
+        {
+         "pid": 89656,
+         "kind": "utility:StorageService",
+         "footprint": 6276032
+        },
+        {
+         "pid": 89658,
+         "kind": "SetStoreUpdateService",
+         "footprint": 2720056
+        }
+       ],
+       "pressure": 1
+      },
+      "cpu_percent": 1.282063055555556,
+      "cpu_processes": [
+       {
+        "pid": 89650,
+        "kind": "Browser",
+        "cpu_percent": 0.88
+       },
+       {
+        "pid": 89660,
+        "kind": "renderer",
+        "cpu_percent": 0.18
+       },
+       {
+        "pid": 89654,
+        "kind": "utility:NetworkService",
+        "cpu_percent": 0.109
+       },
+       {
+        "pid": 89653,
+        "kind": "gpu-process",
+        "cpu_percent": 0.1
+       },
+       {
+        "pid": 89659,
+        "kind": "renderer",
+        "cpu_percent": 0.012
+       },
+       {
+        "pid": 89656,
+        "kind": "utility:StorageService",
+        "cpu_percent": 0.001
+       },
+       {
+        "pid": 89663,
+        "kind": "renderer",
+        "cpu_percent": 0.0
+       },
+       {
+        "pid": 89658,
+        "kind": "SetStoreUpdateService",
+        "cpu_percent": 0.0
+       }
+      ],
+      "load_average_after_cpu": 1.87
+     },
+     {
+      "tabs": 1,
+      "load_average": 1.87,
+      "loaded": 1,
+      "load_seconds": 0.5939168930053711,
+      "idle": {
+       "total": 303245800,
+       "processes": [
+        {
+         "pid": 89765,
+         "kind": "gpu-process",
+         "footprint": 116606176
+        },
+        {
+         "pid": 89762,
+         "kind": "Browser",
+         "footprint": 84412048
+        },
+        {
+         "pid": 89772,
+         "kind": "renderer",
+         "footprint": 35915120
+        },
+        {
+         "pid": 89774,
+         "kind": "renderer",
+         "footprint": 21808496
+        },
+        {
+         "pid": 89771,
+         "kind": "renderer",
+         "footprint": 17188232
+        },
+        {
+         "pid": 89775,
+         "kind": "renderer",
+         "footprint": 12092592
+        },
+        {
+         "pid": 89766,
+         "kind": "utility:NetworkService",
+         "footprint": 9405496
+        },
+        {
+         "pid": 89768,
+         "kind": "utility:StorageService",
+         "footprint": 6325232
+        },
+        {
+         "pid": 89770,
+         "kind": "SetStoreUpdateService",
+         "footprint": 2097464
+        }
+       ],
+       "pressure": 1
+      },
+      "cpu_percent": 1.152722083333333,
+      "cpu_processes": [
+       {
+        "pid": 89762,
+        "kind": "Browser",
+        "cpu_percent": 0.778
+       },
+       {
+        "pid": 89772,
+        "kind": "renderer",
+        "cpu_percent": 0.164
+       },
+       {
+        "pid": 89766,
+        "kind": "utility:NetworkService",
+        "cpu_percent": 0.101
+       },
+       {
+        "pid": 89765,
+        "kind": "gpu-process",
+        "cpu_percent": 0.096
+       },
+       {
+        "pid": 89771,
+        "kind": "renderer",
+        "cpu_percent": 0.012
+       },
+       {
+        "pid": 89775,
+        "kind": "renderer",
+        "cpu_percent": 0.002
+       },
+       {
+        "pid": 89768,
+        "kind": "utility:StorageService",
+        "cpu_percent": 0.001
+       },
+       {
+        "pid": 89770,
+        "kind": "SetStoreUpdateService",
+        "cpu_percent": 0.0
+       }
+      ],
+      "load_average_after_cpu": 1.72
+     }
+    ],
+    "10": [
+     {
+      "tabs": 10,
+      "load_average": 1.72,
+      "loaded": 10,
+      "load_seconds": 3.55125093460083,
+      "idle": {
+       "total": 852924832,
+       "processes": [
+        {
+         "pid": 89864,
+         "kind": "gpu-process",
+         "footprint": 303957384
+        },
+        {
+         "pid": 89860,
+         "kind": "Browser",
+         "footprint": 124290800
+        },
+        {
+         "pid": 89879,
+         "kind": "renderer",
+         "footprint": 40650072
+        },
+        {
+         "pid": 89885,
+         "kind": "renderer",
+         "footprint": 40453464
+        },
+        {
+         "pid": 89875,
+         "kind": "renderer",
+         "footprint": 40437104
+        },
+        {
+         "pid": 89878,
+         "kind": "renderer",
+         "footprint": 35783976
+        },
+        {
+         "pid": 89872,
+         "kind": "renderer",
+         "footprint": 34162008
+        },
+        {
+         "pid": 89877,
+         "kind": "renderer",
+         "footprint": 33932584
+        },
+        {
+         "pid": 89880,
+         "kind": "renderer",
+         "footprint": 33834256
+        },
+        {
+         "pid": 89876,
+         "kind": "renderer",
+         "footprint": 33195328
+        },
+        {
+         "pid": 89884,
+         "kind": "renderer",
+         "footprint": 32736552
+        },
+        {
+         "pid": 89883,
+         "kind": "renderer",
+         "footprint": 32638272
+        },
+        {
+         "pid": 89874,
+         "kind": "renderer",
+         "footprint": 22168992
+        },
+        {
+         "pid": 89871,
+         "kind": "renderer",
+         "footprint": 18924864
+        },
+        {
+         "pid": 89865,
+         "kind": "utility:NetworkService",
+         "footprint": 13157432
+        },
+        {
+         "pid": 89887,
+         "kind": "renderer",
+         "footprint": 12108976
+        },
+        {
+         "pid": 89868,
+         "kind": "utility:StorageService",
+         "footprint": 7111616
+        },
+        {
+         "pid": 89870,
+         "kind": "SetStoreUpdateService",
+         "footprint": 2720032
+        }
+       ],
+       "pressure": 1
+      },
+      "cpu_percent": 3.7803237499999995,
+      "cpu_processes": [
+       {
+        "pid": 89860,
+        "kind": "Browser",
+        "cpu_percent": 1.016
+       },
+       {
+        "pid": 89875,
+        "kind": "renderer",
+        "cpu_percent": 0.336
+       },
+       {
+        "pid": 89878,
+        "kind": "renderer",
+        "cpu_percent": 0.307
+       },
+       {
+        "pid": 89879,
+        "kind": "renderer",
+        "cpu_percent": 0.3
+       },
+       {
+        "pid": 89877,
+        "kind": "renderer",
+        "cpu_percent": 0.284
+       },
+       {
+        "pid": 89880,
+        "kind": "renderer",
+        "cpu_percent": 0.28
+       },
+       {
+        "pid": 89872,
+        "kind": "renderer",
+        "cpu_percent": 0.247
+       },
+       {
+        "pid": 89876,
+        "kind": "renderer",
+        "cpu_percent": 0.241
+       },
+       {
+        "pid": 89883,
+        "kind": "renderer",
+        "cpu_percent": 0.234
+       },
+       {
+        "pid": 89884,
+        "kind": "renderer",
+        "cpu_percent": 0.222
+       },
+       {
+        "pid": 89885,
+        "kind": "renderer",
+        "cpu_percent": 0.22
+       },
+       {
+        "pid": 89865,
+        "kind": "utility:NetworkService",
+        "cpu_percent": 0.045
+       },
+       {
+        "pid": 89864,
+        "kind": "gpu-process",
+        "cpu_percent": 0.032
+       },
+       {
+        "pid": 89871,
+        "kind": "renderer",
+        "cpu_percent": 0.015
+       },
+       {
+        "pid": 89868,
+        "kind": "utility:StorageService",
+        "cpu_percent": 0.001
+       },
+       {
+        "pid": 89887,
+        "kind": "renderer",
+        "cpu_percent": 0.0
+       },
+       {
+        "pid": 89870,
+        "kind": "SetStoreUpdateService",
+        "cpu_percent": 0.0
+       }
+      ],
+      "load_average_after_cpu": 1.61,
+      "discarded": {
+       "cefkit": 9,
+       "cefkit_report": "cefswift-benchmark discarded 9 of 9 (lifecycles: hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden)",
+       "chromium": 0
+      },
+      "after_discard": {
+       "total": 392245224,
+       "processes": [
+        {
+         "pid": 89860,
+         "kind": "Browser",
+         "footprint": 145737480
+        },
+        {
+         "pid": 89864,
+         "kind": "gpu-process",
+         "footprint": 122357128
+        },
+        {
+         "pid": 89885,
+         "kind": "renderer",
+         "footprint": 34899336
+        },
+        {
+         "pid": 89995,
+         "kind": "renderer",
+         "footprint": 21480792
+        },
+        {
+         "pid": 89871,
+         "kind": "renderer",
+         "footprint": 19744088
+        },
+        {
+         "pid": 89887,
+         "kind": "renderer",
+         "footprint": 17286488
+        },
+        {
+         "pid": 89865,
+         "kind": "utility:NetworkService",
+         "footprint": 12600376
+        },
+        {
+         "pid": 90026,
+         "kind": "renderer",
+         "footprint": 12027056
+        },
+        {
+         "pid": 89868,
+         "kind": "utility:StorageService",
+         "footprint": 6357952
+        },
+        {
+         "pid": 89870,
+         "kind": "SetStoreUpdateService",
+         "footprint": 2720032
+        }
+       ],
+       "pressure": 1
+      }
+     },
+     {
+      "tabs": 10,
+      "load_average": 1.34,
+      "loaded": 10,
+      "load_seconds": 3.5465118885040283,
+      "idle": {
+       "total": 884398712,
+       "processes": [
+        {
+         "pid": 90067,
+         "kind": "gpu-process",
+         "footprint": 304170304
+        },
+        {
+         "pid": 90063,
+         "kind": "Browser",
+         "footprint": 152766216
+        },
+        {
+         "pid": 90082,
+         "kind": "renderer",
+         "footprint": 42304880
+        },
+        {
+         "pid": 90088,
+         "kind": "renderer",
+         "footprint": 41059672
+        },
+        {
+         "pid": 90077,
+         "kind": "renderer",
+         "footprint": 40486256
+        },
+        {
+         "pid": 90081,
+         "kind": "renderer",
+         "footprint": 35800408
+        },
+        {
+         "pid": 90085,
+         "kind": "renderer",
+         "footprint": 35161432
+        },
+        {
+         "pid": 90080,
+         "kind": "renderer",
+         "footprint": 33916224
+        },
+        {
+         "pid": 90074,
+         "kind": "renderer",
+         "footprint": 33588592
+        },
+        {
+         "pid": 90078,
+         "kind": "renderer",
+         "footprint": 33195280
+        },
+        {
+         "pid": 90086,
+         "kind": "renderer",
+         "footprint": 32818592
+        },
+        {
+         "pid": 90087,
+         "kind": "renderer",
+         "footprint": 32703808
+        },
+        {
+         "pid": 90076,
+         "kind": "renderer",
+         "footprint": 21939544
+        },
+        {
+         "pid": 90073,
+         "kind": "renderer",
+         "footprint": 18826560
+        },
+        {
+         "pid": 90068,
+         "kind": "utility:NetworkService",
+         "footprint": 13157456
+        },
+        {
+         "pid": 90089,
+         "kind": "renderer",
+         "footprint": 12059872
+        },
+        {
+         "pid": 90070,
+         "kind": "utility:StorageService",
+         "footprint": 7111616
+        },
+        {
+         "pid": 90072,
+         "kind": "SetStoreUpdateService",
+         "footprint": 2687264
+        }
+       ],
+       "pressure": 1
+      },
+      "cpu_percent": 3.695685555555554,
+      "cpu_processes": [
+       {
+        "pid": 90063,
+        "kind": "Browser",
+        "cpu_percent": 0.964
+       },
+       {
+        "pid": 90086,
+        "kind": "renderer",
+        "cpu_percent": 0.438
+       },
+       {
+        "pid": 90077,
+        "kind": "renderer",
+        "cpu_percent": 0.28
+       },
+       {
+        "pid": 90081,
+        "kind": "renderer",
+        "cpu_percent": 0.271
+       },
+       {
+        "pid": 90082,
+        "kind": "renderer",
+        "cpu_percent": 0.255
+       },
+       {
+        "pid": 90087,
+        "kind": "renderer",
+        "cpu_percent": 0.237
+       },
+       {
+        "pid": 90074,
+        "kind": "renderer",
+        "cpu_percent": 0.237
+       },
+       {
+        "pid": 90085,
+        "kind": "renderer",
+        "cpu_percent": 0.224
+       },
+       {
+        "pid": 90078,
+        "kind": "renderer",
+        "cpu_percent": 0.224
+       },
+       {
+        "pid": 90080,
+        "kind": "renderer",
+        "cpu_percent": 0.215
+       },
+       {
+        "pid": 90088,
+        "kind": "renderer",
+        "cpu_percent": 0.206
+       },
+       {
+        "pid": 90068,
+        "kind": "utility:NetworkService",
+        "cpu_percent": 0.091
+       },
+       {
+        "pid": 90067,
+        "kind": "gpu-process",
+        "cpu_percent": 0.036
+       },
+       {
+        "pid": 90073,
+        "kind": "renderer",
+        "cpu_percent": 0.016
+       },
+       {
+        "pid": 90070,
+        "kind": "utility:StorageService",
+        "cpu_percent": 0.001
+       },
+       {
+        "pid": 90089,
+        "kind": "renderer",
+        "cpu_percent": 0.0
+       },
+       {
+        "pid": 90072,
+        "kind": "SetStoreUpdateService",
+        "cpu_percent": 0.0
+       }
+      ],
+      "load_average_after_cpu": 1.94,
+      "discarded": {
+       "cefkit": 9,
+       "cefkit_report": "cefswift-benchmark discarded 9 of 9 (lifecycles: hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden)",
+       "chromium": 0
+      },
+      "after_discard": {
+       "total": 394293248,
+       "processes": [
+        {
+         "pid": 90063,
+         "kind": "Browser",
+         "footprint": 146114312
+        },
+        {
+         "pid": 90067,
+         "kind": "gpu-process",
+         "footprint": 122602816
+        },
+        {
+         "pid": 90088,
+         "kind": "renderer",
+         "footprint": 35931528
+        },
+        {
+         "pid": 90346,
+         "kind": "renderer",
+         "footprint": 21775752
+        },
+        {
+         "pid": 90073,
+         "kind": "renderer",
+         "footprint": 19531072
+        },
+        {
+         "pid": 90089,
+         "kind": "renderer",
+         "footprint": 17319304
+        },
+        {
+         "pid": 90068,
+         "kind": "utility:NetworkService",
+         "footprint": 12813392
+        },
+        {
+         "pid": 90401,
+         "kind": "renderer",
+         "footprint": 12092592
+        },
+        {
+         "pid": 90070,
+         "kind": "utility:StorageService",
+         "footprint": 6357952
+        },
+        {
+         "pid": 90072,
+         "kind": "SetStoreUpdateService",
+         "footprint": 2687264
+        }
+       ],
+       "pressure": 1
+      }
+     },
+     {
+      "tabs": 10,
+      "load_average": 1.72,
+      "loaded": 10,
+      "load_seconds": 3.39565110206604,
+      "idle": {
+       "total": 884956224,
+       "processes": [
+        {
+         "pid": 90473,
+         "kind": "gpu-process",
+         "footprint": 302990656
+        },
+        {
+         "pid": 90470,
+         "kind": "Browser",
+         "footprint": 154699552
+        },
+        {
+         "pid": 90510,
+         "kind": "renderer",
+         "footprint": 40830320
+        },
+        {
+         "pid": 90495,
+         "kind": "renderer",
+         "footprint": 40584608
+        },
+        {
+         "pid": 90516,
+         "kind": "renderer",
+         "footprint": 40453512
+        },
+        {
+         "pid": 90500,
+         "kind": "renderer",
+         "footprint": 35833224
+        },
+        {
+         "pid": 90496,
+         "kind": "renderer",
+         "footprint": 35210728
+        },
+        {
+         "pid": 90480,
+         "kind": "renderer",
+         "footprint": 34030960
+        },
+        {
+         "pid": 90511,
+         "kind": "renderer",
+         "footprint": 33916224
+        },
+        {
+         "pid": 90497,
+         "kind": "renderer",
+         "footprint": 33899936
+        },
+        {
+         "pid": 90514,
+         "kind": "renderer",
+         "footprint": 32900488
+        },
+        {
+         "pid": 90512,
+         "kind": "renderer",
+         "footprint": 32621888
+        },
+        {
+         "pid": 90482,
+         "kind": "renderer",
+         "footprint": 21923160
+        },
+        {
+         "pid": 90479,
+         "kind": "renderer",
+         "footprint": 19236232
+        },
+        {
+         "pid": 90474,
+         "kind": "utility:NetworkService",
+         "footprint": 13190152
+        },
+        {
+         "pid": 90533,
+         "kind": "renderer",
+         "footprint": 12125408
+        },
+        {
+         "pid": 90476,
+         "kind": "utility:StorageService",
+         "footprint": 7111616
+        },
+        {
+         "pid": 90478,
+         "kind": "SetStoreUpdateService",
+         "footprint": 2736440
+        }
+       ],
+       "pressure": 1
+      },
+      "cpu_percent": 4.5133456944444434,
+      "cpu_processes": [
+       {
+        "pid": 90470,
+        "kind": "Browser",
+        "cpu_percent": 0.87
+       },
+       {
+        "pid": 90495,
+        "kind": "renderer",
+        "cpu_percent": 0.508
+       },
+       {
+        "pid": 90500,
+        "kind": "renderer",
+        "cpu_percent": 0.479
+       },
+       {
+        "pid": 90497,
+        "kind": "renderer",
+        "cpu_percent": 0.454
+       },
+       {
+        "pid": 90514,
+        "kind": "renderer",
+        "cpu_percent": 0.414
+       },
+       {
+        "pid": 90510,
+        "kind": "renderer",
+        "cpu_percent": 0.317
+       },
+       {
+        "pid": 90496,
+        "kind": "renderer",
+        "cpu_percent": 0.256
+       },
+       {
+        "pid": 90511,
+        "kind": "renderer",
+        "cpu_percent": 0.238
+       },
+       {
+        "pid": 90512,
+        "kind": "renderer",
+        "cpu_percent": 0.225
+       },
+       {
+        "pid": 90516,
+        "kind": "renderer",
+        "cpu_percent": 0.218
+       },
+       {
+        "pid": 90480,
+        "kind": "renderer",
+        "cpu_percent": 0.215
+       },
+       {
+        "pid": 90479,
+        "kind": "renderer",
+        "cpu_percent": 0.199
+       },
+       {
+        "pid": 90474,
+        "kind": "utility:NetworkService",
+        "cpu_percent": 0.084
+       },
+       {
+        "pid": 90473,
+        "kind": "gpu-process",
+        "cpu_percent": 0.034
+       },
+       {
+        "pid": 90476,
+        "kind": "utility:StorageService",
+        "cpu_percent": 0.001
+       },
+       {
+        "pid": 90533,
+        "kind": "renderer",
+        "cpu_percent": 0.0
+       },
+       {
+        "pid": 90478,
+        "kind": "SetStoreUpdateService",
+        "cpu_percent": 0.0
+       }
+      ],
+      "load_average_after_cpu": 1.59,
+      "discarded": {
+       "cefkit": 9,
+       "cefkit_report": "cefswift-benchmark discarded 9 of 9 (lifecycles: hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden)",
+       "chromium": 0
+      },
+      "after_discard": {
+       "total": 393867336,
+       "processes": [
+        {
+         "pid": 90470,
+         "kind": "Browser",
+         "footprint": 147015480
+        },
+        {
+         "pid": 90473,
+         "kind": "gpu-process",
+         "footprint": 121521472
+        },
+        {
+         "pid": 90516,
+         "kind": "renderer",
+         "footprint": 35423648
+        },
+        {
+         "pid": 90681,
+         "kind": "renderer",
+         "footprint": 21431616
+        },
+        {
+         "pid": 90479,
+         "kind": "renderer",
+         "footprint": 20022664
+        },
+        {
+         "pid": 90533,
+         "kind": "renderer",
+         "footprint": 17401248
+        },
+        {
+         "pid": 90474,
+         "kind": "utility:NetworkService",
+         "footprint": 12665864
+        },
+        {
+         "pid": 90697,
+         "kind": "renderer",
+         "footprint": 12174536
+        },
+        {
+         "pid": 90476,
+         "kind": "utility:StorageService",
+         "footprint": 6357952
+        },
+        {
+         "pid": 90478,
+         "kind": "SetStoreUpdateService",
+         "footprint": 2736440
+        }
+       ],
+       "pressure": 1
+      }
+     }
+    ],
+    "16": [
+     {
+      "tabs": 16,
+      "load_average": 1.49,
+      "loaded": 16,
+      "load_seconds": 5.3518829345703125,
+      "idle": {
+       "total": 1127283648,
+       "processes": [
+        {
+         "pid": 90751,
+         "kind": "gpu-process",
+         "footprint": 312247712
+        },
+        {
+         "pid": 90748,
+         "kind": "Browser",
+         "footprint": 175359968
+        },
+        {
+         "pid": 90779,
+         "kind": "renderer",
+         "footprint": 42141088
+        },
+        {
+         "pid": 90772,
+         "kind": "renderer",
+         "footprint": 41796976
+        },
+        {
+         "pid": 90768,
+         "kind": "renderer",
+         "footprint": 40732016
+        },
+        {
+         "pid": 90760,
+         "kind": "renderer",
+         "footprint": 40584608
+        },
+        {
+         "pid": 90777,
+         "kind": "renderer",
+         "footprint": 37094768
+        },
+        {
+         "pid": 90766,
+         "kind": "renderer",
+         "footprint": 35816792
+        },
+        {
+         "pid": 90780,
+         "kind": "renderer",
+         "footprint": 35276144
+        },
+        {
+         "pid": 90776,
+         "kind": "renderer",
+         "footprint": 35226920
+        },
+        {
+         "pid": 90769,
+         "kind": "renderer",
+         "footprint": 34047320
+        },
+        {
+         "pid": 90763,
+         "kind": "renderer",
+         "footprint": 33981760
+        },
+        {
+         "pid": 90758,
+         "kind": "renderer",
+         "footprint": 33867096
+        },
+        {
+         "pid": 90762,
+         "kind": "renderer",
+         "footprint": 33310016
+        },
+        {
+         "pid": 90773,
+         "kind": "renderer",
+         "footprint": 33277248
+        },
+        {
+         "pid": 90771,
+         "kind": "renderer",
+         "footprint": 32818520
+        },
+        {
+         "pid": 90770,
+         "kind": "renderer",
+         "footprint": 32818520
+        },
+        {
+         "pid": 90781,
+         "kind": "renderer",
+         "footprint": 32703784
+        },
+        {
+         "pid": 90761,
+         "kind": "renderer",
+         "footprint": 21923160
+        },
+        {
+         "pid": 90757,
+         "kind": "renderer",
+         "footprint": 19596608
+        },
+        {
+         "pid": 90752,
+         "kind": "utility:NetworkService",
+         "footprint": 14255136
+        },
+        {
+         "pid": 90782,
+         "kind": "renderer",
+         "footprint": 12092592
+        },
+        {
+         "pid": 90754,
+         "kind": "utility:StorageService",
+         "footprint": 7652312
+        },
+        {
+         "pid": 90756,
+         "kind": "SetStoreUpdateService",
+         "footprint": 2720056
+        }
+       ],
+       "pressure": 1
+      },
+      "cpu_percent": 5.269869166666665,
+      "cpu_processes": [
+       {
+        "pid": 90748,
+        "kind": "Browser",
+        "cpu_percent": 1.05
+       },
+       {
+        "pid": 90770,
+        "kind": "renderer",
+        "cpu_percent": 0.464
+       },
+       {
+        "pid": 90772,
+        "kind": "renderer",
+        "cpu_percent": 0.344
+       },
+       {
+        "pid": 90779,
+        "kind": "renderer",
+        "cpu_percent": 0.32
+       },
+       {
+        "pid": 90760,
+        "kind": "renderer",
+        "cpu_percent": 0.318
+       },
+       {
+        "pid": 90768,
+        "kind": "renderer",
+        "cpu_percent": 0.306
+       },
+       {
+        "pid": 90780,
+        "kind": "renderer",
+        "cpu_percent": 0.291
+       },
+       {
+        "pid": 90777,
+        "kind": "renderer",
+        "cpu_percent": 0.287
+       },
+       {
+        "pid": 90769,
+        "kind": "renderer",
+        "cpu_percent": 0.284
+       },
+       {
+        "pid": 90776,
+        "kind": "renderer",
+        "cpu_percent": 0.271
+       },
+       {
+        "pid": 90766,
+        "kind": "renderer",
+        "cpu_percent": 0.261
+       },
+       {
+        "pid": 90771,
+        "kind": "renderer",
+        "cpu_percent": 0.251
+       },
+       {
+        "pid": 90773,
+        "kind": "renderer",
+        "cpu_percent": 0.246
+       },
+       {
+        "pid": 90781,
+        "kind": "renderer",
+        "cpu_percent": 0.2
+       },
+       {
+        "pid": 90763,
+        "kind": "renderer",
+        "cpu_percent": 0.126
+       },
+       {
+        "pid": 90762,
+        "kind": "renderer",
+        "cpu_percent": 0.116
+       },
+       {
+        "pid": 90752,
+        "kind": "utility:NetworkService",
+        "cpu_percent": 0.085
+       },
+       {
+        "pid": 90751,
+        "kind": "gpu-process",
+        "cpu_percent": 0.02
+       },
+       {
+        "pid": 90757,
+        "kind": "renderer",
+        "cpu_percent": 0.017
+       },
+       {
+        "pid": 90754,
+        "kind": "utility:StorageService",
+        "cpu_percent": 0.008
+       },
+       {
+        "pid": 90758,
+        "kind": "renderer",
+        "cpu_percent": 0.004
+       },
+       {
+        "pid": 90782,
+        "kind": "renderer",
+        "cpu_percent": 0.001
+       },
+       {
+        "pid": 90756,
+        "kind": "SetStoreUpdateService",
+        "cpu_percent": 0.0
+       }
+      ],
+      "load_average_after_cpu": 2.08,
+      "discarded": {
+       "cefkit": 15,
+       "cefkit_report": "cefswift-benchmark discarded 15 of 15 (lifecycles: hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden)",
+       "chromium": 0
+      },
+      "after_discard": {
+       "total": 417788240,
+       "processes": [
+        {
+         "pid": 90748,
+         "kind": "Browser",
+         "footprint": 168953824
+        },
+        {
+         "pid": 90751,
+         "kind": "gpu-process",
+         "footprint": 123946400
+        },
+        {
+         "pid": 90781,
+         "kind": "renderer",
+         "footprint": 30819696
+        },
+        {
+         "pid": 90900,
+         "kind": "renderer",
+         "footprint": 21579024
+        },
+        {
+         "pid": 90757,
+         "kind": "renderer",
+         "footprint": 20776280
+        },
+        {
+         "pid": 90782,
+         "kind": "renderer",
+         "footprint": 18105712
+        },
+        {
+         "pid": 90919,
+         "kind": "renderer",
+         "footprint": 13993304
+        },
+        {
+         "pid": 90752,
+         "kind": "utility:NetworkService",
+         "footprint": 13321248
+        },
+        {
+         "pid": 90754,
+         "kind": "utility:StorageService",
+         "footprint": 6505432
+        },
+        {
+         "pid": 90756,
+         "kind": "SetStoreUpdateService",
+         "footprint": 2720056
+        }
+       ],
+       "pressure": 1
+      }
+     },
+     {
+      "tabs": 16,
+      "load_average": 2.21,
+      "loaded": 16,
+      "load_seconds": 5.832165956497192,
+      "idle": {
+       "total": 1124482032,
+       "processes": [
+        {
+         "pid": 90963,
+         "kind": "gpu-process",
+         "footprint": 311838160
+        },
+        {
+         "pid": 90959,
+         "kind": "Browser",
+         "footprint": 172787560
+        },
+        {
+         "pid": 90984,
+         "kind": "renderer",
+         "footprint": 41846152
+        },
+        {
+         "pid": 90979,
+         "kind": "renderer",
+         "footprint": 41829816
+        },
+        {
+         "pid": 90990,
+         "kind": "renderer",
+         "footprint": 41321840
+        },
+        {
+         "pid": 90973,
+         "kind": "renderer",
+         "footprint": 40453464
+        },
+        {
+         "pid": 90989,
+         "kind": "renderer",
+         "footprint": 35816816
+        },
+        {
+         "pid": 90977,
+         "kind": "renderer",
+         "footprint": 35816792
+        },
+        {
+         "pid": 90992,
+         "kind": "renderer",
+         "footprint": 35308864
+        },
+        {
+         "pid": 90988,
+         "kind": "renderer",
+         "footprint": 35243376
+        },
+        {
+         "pid": 90993,
+         "kind": "renderer",
+         "footprint": 34063752
+        },
+        {
+         "pid": 90975,
+         "kind": "renderer",
+         "footprint": 33965448
+        },
+        {
+         "pid": 90981,
+         "kind": "renderer",
+         "footprint": 33932560
+        },
+        {
+         "pid": 90970,
+         "kind": "renderer",
+         "footprint": 33752432
+        },
+        {
+         "pid": 90987,
+         "kind": "renderer",
+         "footprint": 33310040
+        },
+        {
+         "pid": 90974,
+         "kind": "renderer",
+         "footprint": 33260864
+        },
+        {
+         "pid": 90983,
+         "kind": "renderer",
+         "footprint": 32769344
+        },
+        {
+         "pid": 90982,
+         "kind": "renderer",
+         "footprint": 32605504
+        },
+        {
+         "pid": 90972,
+         "kind": "renderer",
+         "footprint": 21939544
+        },
+        {
+         "pid": 90969,
+         "kind": "renderer",
+         "footprint": 19678528
+        },
+        {
+         "pid": 90964,
+         "kind": "utility:NetworkService",
+         "footprint": 14304288
+        },
+        {
+         "pid": 90996,
+         "kind": "renderer",
+         "footprint": 12158200
+        },
+        {
+         "pid": 90966,
+         "kind": "utility:StorageService",
+         "footprint": 7668672
+        },
+        {
+         "pid": 90968,
+         "kind": "SetStoreUpdateService",
+         "footprint": 2703648
+        }
+       ],
+       "pressure": 1
+      },
+      "cpu_percent": 4.932796527777775,
+      "cpu_processes": [
+       {
+        "pid": 90959,
+        "kind": "Browser",
+        "cpu_percent": 0.969
+       },
+       {
+        "pid": 90979,
+        "kind": "renderer",
+        "cpu_percent": 0.509
+       },
+       {
+        "pid": 90990,
+        "kind": "renderer",
+        "cpu_percent": 0.346
+       },
+       {
+        "pid": 90984,
+        "kind": "renderer",
+        "cpu_percent": 0.332
+       },
+       {
+        "pid": 90975,
+        "kind": "renderer",
+        "cpu_percent": 0.311
+       },
+       {
+        "pid": 90988,
+        "kind": "renderer",
+        "cpu_percent": 0.288
+       },
+       {
+        "pid": 90977,
+        "kind": "renderer",
+        "cpu_percent": 0.277
+       },
+       {
+        "pid": 90989,
+        "kind": "renderer",
+        "cpu_percent": 0.267
+       },
+       {
+        "pid": 90981,
+        "kind": "renderer",
+        "cpu_percent": 0.263
+       },
+       {
+        "pid": 90983,
+        "kind": "renderer",
+        "cpu_percent": 0.246
+       },
+       {
+        "pid": 90992,
+        "kind": "renderer",
+        "cpu_percent": 0.241
+       },
+       {
+        "pid": 90987,
+        "kind": "renderer",
+        "cpu_percent": 0.233
+       },
+       {
+        "pid": 90982,
+        "kind": "renderer",
+        "cpu_percent": 0.212
+       },
+       {
+        "pid": 90993,
+        "kind": "renderer",
+        "cpu_percent": 0.167
+       },
+       {
+        "pid": 90974,
+        "kind": "renderer",
+        "cpu_percent": 0.113
+       },
+       {
+        "pid": 90964,
+        "kind": "utility:NetworkService",
+        "cpu_percent": 0.096
+       },
+       {
+        "pid": 90963,
+        "kind": "gpu-process",
+        "cpu_percent": 0.026
+       },
+       {
+        "pid": 90969,
+        "kind": "renderer",
+        "cpu_percent": 0.02
+       },
+       {
+        "pid": 90966,
+        "kind": "utility:StorageService",
+        "cpu_percent": 0.008
+       },
+       {
+        "pid": 90973,
+        "kind": "renderer",
+        "cpu_percent": 0.004
+       },
+       {
+        "pid": 90970,
+        "kind": "renderer",
+        "cpu_percent": 0.004
+       },
+       {
+        "pid": 90996,
+        "kind": "renderer",
+        "cpu_percent": 0.001
+       },
+       {
+        "pid": 90968,
+        "kind": "SetStoreUpdateService",
+        "cpu_percent": 0.0
+       }
+      ],
+      "load_average_after_cpu": 2.03,
+      "discarded": {
+       "cefkit": 15,
+       "cefkit_report": "cefswift-benchmark discarded 15 of 15 (lifecycles: hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden)",
+       "chromium": 0
+      },
+      "after_discard": {
+       "total": 414937304,
+       "processes": [
+        {
+         "pid": 90959,
+         "kind": "Browser",
+         "footprint": 167085928
+        },
+        {
+         "pid": 90963,
+         "kind": "gpu-process",
+         "footprint": 124077472
+        },
+        {
+         "pid": 90993,
+         "kind": "renderer",
+         "footprint": 31425928
+        },
+        {
+         "pid": 91173,
+         "kind": "renderer",
+         "footprint": 21792112
+        },
+        {
+         "pid": 90969,
+         "kind": "renderer",
+         "footprint": 20759896
+        },
+        {
+         "pid": 90996,
+         "kind": "renderer",
+         "footprint": 18122144
+        },
+        {
+         "pid": 90964,
+         "kind": "utility:NetworkService",
+         "footprint": 13304864
+        },
+        {
+         "pid": 91189,
+         "kind": "renderer",
+         "footprint": 12109024
+        },
+        {
+         "pid": 90966,
+         "kind": "utility:StorageService",
+         "footprint": 6521792
+        },
+        {
+         "pid": 90968,
+         "kind": "SetStoreUpdateService",
+         "footprint": 2703648
+        }
+       ],
+       "pressure": 1
+      }
+     },
+     {
+      "tabs": 16,
+      "load_average": 1.61,
+      "loaded": 16,
+      "load_seconds": 5.911322116851807,
+      "idle": {
+       "total": 1124400568,
+       "processes": [
+        {
+         "pid": 91245,
+         "kind": "gpu-process",
+         "footprint": 313230872
+        },
+        {
+         "pid": 91239,
+         "kind": "Browser",
+         "footprint": 172705616
+        },
+        {
+         "pid": 91274,
+         "kind": "renderer",
+         "footprint": 41780592
+        },
+        {
+         "pid": 91263,
+         "kind": "renderer",
+         "footprint": 40699200
+        },
+        {
+         "pid": 91269,
+         "kind": "renderer",
+         "footprint": 40387952
+        },
+        {
+         "pid": 91256,
+         "kind": "renderer",
+         "footprint": 40387952
+        },
+        {
+         "pid": 91273,
+         "kind": "renderer",
+         "footprint": 35931552
+        },
+        {
+         "pid": 91261,
+         "kind": "renderer",
+         "footprint": 35816792
+        },
+        {
+         "pid": 91271,
+         "kind": "renderer",
+         "footprint": 35571248
+        },
+        {
+         "pid": 91272,
+         "kind": "renderer",
+         "footprint": 35341752
+        },
+        {
+         "pid": 91253,
+         "kind": "renderer",
+         "footprint": 34243952
+        },
+        {
+         "pid": 91260,
+         "kind": "renderer",
+         "footprint": 34047344
+        },
+        {
+         "pid": 91264,
+         "kind": "renderer",
+         "footprint": 34047296
+        },
+        {
+         "pid": 91275,
+         "kind": "renderer",
+         "footprint": 33948992
+        },
+        {
+         "pid": 91257,
+         "kind": "renderer",
+         "footprint": 33277248
+        },
+        {
+         "pid": 91266,
+         "kind": "renderer",
+         "footprint": 32703832
+        },
+        {
+         "pid": 91279,
+         "kind": "renderer",
+         "footprint": 32638272
+        },
+        {
+         "pid": 91265,
+         "kind": "renderer",
+         "footprint": 32621840
+        },
+        {
+         "pid": 91255,
+         "kind": "renderer",
+         "footprint": 22201760
+        },
+        {
+         "pid": 91252,
+         "kind": "renderer",
+         "footprint": 19989944
+        },
+        {
+         "pid": 91246,
+         "kind": "utility:NetworkService",
+         "footprint": 14189624
+        },
+        {
+         "pid": 91280,
+         "kind": "renderer",
+         "footprint": 12387600
+        },
+        {
+         "pid": 91249,
+         "kind": "utility:StorageService",
+         "footprint": 7635904
+        },
+        {
+         "pid": 91251,
+         "kind": "SetStoreUpdateService",
+         "footprint": 2687288
+        }
+       ],
+       "pressure": 1
+      },
+      "cpu_percent": 5.4617,
+      "cpu_processes": [
+       {
+        "pid": 91239,
+        "kind": "Browser",
+        "cpu_percent": 0.981
+       },
+       {
+        "pid": 91273,
+        "kind": "renderer",
+        "cpu_percent": 0.481
+       },
+       {
+        "pid": 91272,
+        "kind": "renderer",
+        "cpu_percent": 0.479
+       },
+       {
+        "pid": 91271,
+        "kind": "renderer",
+        "cpu_percent": 0.449
+       },
+       {
+        "pid": 91269,
+        "kind": "renderer",
+        "cpu_percent": 0.344
+       },
+       {
+        "pid": 91274,
+        "kind": "renderer",
+        "cpu_percent": 0.3
+       },
+       {
+        "pid": 91263,
+        "kind": "renderer",
+        "cpu_percent": 0.285
+       },
+       {
+        "pid": 91264,
+        "kind": "renderer",
+        "cpu_percent": 0.275
+       },
+       {
+        "pid": 91261,
+        "kind": "renderer",
+        "cpu_percent": 0.274
+       },
+       {
+        "pid": 91275,
+        "kind": "renderer",
+        "cpu_percent": 0.238
+       },
+       {
+        "pid": 91266,
+        "kind": "renderer",
+        "cpu_percent": 0.228
+       },
+       {
+        "pid": 91265,
+        "kind": "renderer",
+        "cpu_percent": 0.223
+       },
+       {
+        "pid": 91252,
+        "kind": "renderer",
+        "cpu_percent": 0.187
+       },
+       {
+        "pid": 91280,
+        "kind": "renderer",
+        "cpu_percent": 0.185
+       },
+       {
+        "pid": 91279,
+        "kind": "renderer",
+        "cpu_percent": 0.164
+       },
+       {
+        "pid": 91260,
+        "kind": "renderer",
+        "cpu_percent": 0.131
+       },
+       {
+        "pid": 91257,
+        "kind": "renderer",
+        "cpu_percent": 0.105
+       },
+       {
+        "pid": 91246,
+        "kind": "utility:NetworkService",
+        "cpu_percent": 0.089
+       },
+       {
+        "pid": 91245,
+        "kind": "gpu-process",
+        "cpu_percent": 0.026
+       },
+       {
+        "pid": 91249,
+        "kind": "utility:StorageService",
+        "cpu_percent": 0.007
+       },
+       {
+        "pid": 91256,
+        "kind": "renderer",
+        "cpu_percent": 0.004
+       },
+       {
+        "pid": 91253,
+        "kind": "renderer",
+        "cpu_percent": 0.004
+       },
+       {
+        "pid": 91251,
+        "kind": "SetStoreUpdateService",
+        "cpu_percent": 0.0
+       }
+      ],
+      "load_average_after_cpu": 1.63,
+      "discarded": {
+       "cefkit": 15,
+       "cefkit_report": "cefswift-benchmark discarded 15 of 15 (lifecycles: hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden)",
+       "chromium": 0
+      },
+      "after_discard": {
+       "total": 415986048,
+       "processes": [
+        {
+         "pid": 91239,
+         "kind": "Browser",
+         "footprint": 166905704
+        },
+        {
+         "pid": 91245,
+         "kind": "gpu-process",
+         "footprint": 125732352
+        },
+        {
+         "pid": 91279,
+         "kind": "renderer",
+         "footprint": 30737800
+        },
+        {
+         "pid": 91431,
+         "kind": "renderer",
+         "footprint": 21529920
+        },
+        {
+         "pid": 91252,
+         "kind": "renderer",
+         "footprint": 20989368
+        },
+        {
+         "pid": 91280,
+         "kind": "renderer",
+         "footprint": 18466232
+        },
+        {
+         "pid": 91246,
+         "kind": "utility:NetworkService",
+         "footprint": 13255736
+        },
+        {
+         "pid": 91446,
+         "kind": "renderer",
+         "footprint": 12092592
+        },
+        {
+         "pid": 91249,
+         "kind": "utility:StorageService",
+         "footprint": 6489024
+        },
+        {
+         "pid": 91251,
+         "kind": "SetStoreUpdateService",
+         "footprint": 2687288
+        }
+       ],
+       "pressure": 1
+      }
+     }
+    ]
+   }
+  },
+  "cefswift": {
+   "version": "1.0",
+   "app": "/private/tmp/claude-501/-Users-raja-Projects-raj-CefSwift/4013ce4c-7cf8-4927-853f-8e0b25ce3136/scratchpad/perf/Browser-final2.app",
+   "size": {
+    "allocated": 372686848,
+    "logical": 371791713
+   },
+   "launch": {
+    "first": [
+     679.7661781311035,
+     628.5948753356934,
+     679.4049739837646,
+     621.6340065002441,
+     528.9769172668457
+    ],
+    "relaunch": [
+     520.8132266998291,
+     637.9489898681641,
+     624.9470710754395,
+     623.7032413482666,
+     658.776044845581
+    ],
+    "first_load_average": [
+     2.86,
+     2.86,
+     2.86,
+     2.86,
+     2.86
+    ],
+    "relaunch_load_average": [
+     2.96,
+     2.96,
+     2.96,
+     2.96,
+     2.96
+    ]
+   },
+   "tabs": {
+    "1": [
+     {
+      "tabs": 1,
+      "load_average": 2.94,
+      "loaded": 1,
+      "load_seconds": 0.6268861293792725,
+      "idle": {
+       "total": 309438952,
+       "processes": [
+        {
+         "pid": 1951,
+         "kind": "gpu-process",
+         "footprint": 116688048
+        },
+        {
+         "pid": 1948,
+         "kind": "Browser",
+         "footprint": 87738168
+        },
+        {
+         "pid": 1956,
+         "kind": "renderer",
+         "footprint": 35849632
+        },
+        {
+         "pid": 1958,
+         "kind": "renderer",
+         "footprint": 21759320
+        },
+        {
+         "pid": 1955,
+         "kind": "renderer",
+         "footprint": 17106288
+        },
+        {
+         "pid": 1959,
+         "kind": "renderer",
+         "footprint": 12076232
+        },
+        {
+         "pid": 1952,
+         "kind": "utility:NetworkService",
+         "footprint": 11584472
+        },
+        {
+         "pid": 1953,
+         "kind": "utility:StorageService",
+         "footprint": 6308800
+        },
+        {
+         "pid": 1954,
+         "kind": "SetStoreUpdateService",
+         "footprint": 2720056
+        }
+       ],
+       "pressure": 1
+      },
+      "cpu_percent": 0.9595026388888888,
+      "cpu_processes": [
+       {
+        "pid": 1948,
+        "kind": "Browser",
+        "cpu_percent": 0.58
+       },
+       {
+        "pid": 1956,
+        "kind": "renderer",
+        "cpu_percent": 0.182
+       },
+       {
+        "pid": 1958,
+        "kind": "renderer",
+        "cpu_percent": 0.126
+       },
+       {
+        "pid": 1952,
+        "kind": "utility:NetworkService",
+        "cpu_percent": 0.065
+       },
+       {
+        "pid": 1951,
+        "kind": "gpu-process",
+        "cpu_percent": 0.005
+       },
+       {
+        "pid": 1959,
+        "kind": "renderer",
+        "cpu_percent": 0.0
+       },
+       {
+        "pid": 1955,
+        "kind": "renderer",
+        "cpu_percent": 0.0
+       },
+       {
+        "pid": 1953,
+        "kind": "utility:StorageService",
+        "cpu_percent": 0.0
+       },
+       {
+        "pid": 1954,
+        "kind": "SetStoreUpdateService",
+        "cpu_percent": 0.0
+       }
+      ],
+      "load_average_after_cpu": 2.63
+     },
+     {
+      "tabs": 1,
+      "load_average": 2.63,
+      "loaded": 1,
+      "load_seconds": 0.6116249561309814,
+      "idle": {
+       "total": 311568872,
+       "processes": [
+        {
+         "pid": 2068,
+         "kind": "gpu-process",
+         "footprint": 116835552
+        },
+        {
+         "pid": 2065,
+         "kind": "Browser",
+         "footprint": 85952144
+        },
+        {
+         "pid": 2074,
+         "kind": "renderer",
+         "footprint": 37094744
+        },
+        {
+         "pid": 2078,
+         "kind": "renderer",
+         "footprint": 22644104
+        },
+        {
+         "pid": 2075,
+         "kind": "renderer",
+         "footprint": 18072920
+        },
+        {
+         "pid": 2079,
+         "kind": "renderer",
+         "footprint": 14665048
+        },
+        {
+         "pid": 2069,
+         "kind": "utility:NetworkService",
+         "footprint": 11879432
+        },
+        {
+         "pid": 2071,
+         "kind": "utility:StorageService",
+         "footprint": 6767552
+        },
+        {
+         "pid": 2073,
+         "kind": "SetStoreUpdateService",
+         "footprint": 2703648
+        }
+       ],
+       "pressure": 1
+      },
+      "cpu_percent": 0.6650363888888884,
+      "cpu_processes": [
+       {
+        "pid": 2065,
+        "kind": "Browser",
+        "cpu_percent": 0.422
+       },
+       {
+        "pid": 2074,
+        "kind": "renderer",
+        "cpu_percent": 0.161
+       },
+       {
+        "pid": 2069,
+        "kind": "utility:NetworkService",
+        "cpu_percent": 0.062
+       },
+       {
+        "pid": 2068,
+        "kind": "gpu-process",
+        "cpu_percent": 0.01
+       },
+       {
+        "pid": 2075,
+        "kind": "renderer",
+        "cpu_percent": 0.008
+       },
+       {
+        "pid": 2071,
+        "kind": "utility:StorageService",
+        "cpu_percent": 0.001
+       },
+       {
+        "pid": 2079,
+        "kind": "renderer",
+        "cpu_percent": 0.0
+       },
+       {
+        "pid": 2073,
+        "kind": "SetStoreUpdateService",
+        "cpu_percent": 0.0
+       }
+      ],
+      "load_average_after_cpu": 1.96
+     },
+     {
+      "tabs": 1,
+      "load_average": 1.96,
+      "loaded": 1,
+      "load_seconds": 0.5989992618560791,
+      "idle": {
+       "total": 306817248,
+       "processes": [
+        {
+         "pid": 2260,
+         "kind": "gpu-process",
+         "footprint": 117212384
+        },
+        {
+         "pid": 2257,
+         "kind": "Browser",
+         "footprint": 84379232
+        },
+        {
+         "pid": 2267,
+         "kind": "renderer",
+         "footprint": 36078960
+        },
+        {
+         "pid": 2270,
+         "kind": "renderer",
+         "footprint": 21808472
+        },
+        {
+         "pid": 2266,
+         "kind": "renderer",
+         "footprint": 17106264
+        },
+        {
+         "pid": 2275,
+         "kind": "renderer",
+         "footprint": 12076160
+        },
+        {
+         "pid": 2261,
+         "kind": "utility:NetworkService",
+         "footprint": 11551728
+        },
+        {
+         "pid": 2263,
+         "kind": "utility:StorageService",
+         "footprint": 6325232
+        },
+        {
+         "pid": 2265,
+         "kind": "SetStoreUpdateService",
+         "footprint": 2670880
+        }
+       ],
+       "pressure": 1
+      },
+      "cpu_percent": 0.6457062500000004,
+      "cpu_processes": [
+       {
+        "pid": 2257,
+        "kind": "Browser",
+        "cpu_percent": 0.381
+       },
+       {
+        "pid": 2267,
+        "kind": "renderer",
+        "cpu_percent": 0.163
+       },
+       {
+        "pid": 2261,
+        "kind": "utility:NetworkService",
+        "cpu_percent": 0.079
+       },
+       {
+        "pid": 2266,
+        "kind": "renderer",
+        "cpu_percent": 0.011
+       },
+       {
+        "pid": 2260,
+        "kind": "gpu-process",
+        "cpu_percent": 0.011
+       },
+       {
+        "pid": 2263,
+        "kind": "utility:StorageService",
+        "cpu_percent": 0.001
+       },
+       {
+        "pid": 2275,
+        "kind": "renderer",
+        "cpu_percent": 0.0
+       },
+       {
+        "pid": 2265,
+        "kind": "SetStoreUpdateService",
+        "cpu_percent": 0.0
+       }
+      ],
+      "load_average_after_cpu": 1.26
+     }
+    ],
+    "10": [
+     {
+      "tabs": 10,
+      "load_average": 1.26,
+      "loaded": 10,
+      "load_seconds": 3.4802610874176025,
+      "idle": {
+       "total": 798317584,
+       "processes": [
+        {
+         "pid": 2458,
+         "kind": "gpu-process",
+         "footprint": 210273744
+        },
+        {
+         "pid": 2455,
+         "kind": "Browser",
+         "footprint": 123930328
+        },
+        {
+         "pid": 2481,
+         "kind": "renderer",
+         "footprint": 41551192
+        },
+        {
+         "pid": 2489,
+         "kind": "renderer",
+         "footprint": 41239896
+        },
+        {
+         "pid": 2473,
+         "kind": "renderer",
+         "footprint": 40420720
+        },
+        {
+         "pid": 2480,
+         "kind": "MTLCompilerService",
+         "footprint": 37552632
+        },
+        {
+         "pid": 2479,
+         "kind": "renderer",
+         "footprint": 35865896
+        },
+        {
+         "pid": 2465,
+         "kind": "renderer",
+         "footprint": 34325920
+        },
+        {
+         "pid": 2475,
+         "kind": "renderer",
+         "footprint": 33998144
+        },
+        {
+         "pid": 2482,
+         "kind": "renderer",
+         "footprint": 33948992
+        },
+        {
+         "pid": 2474,
+         "kind": "renderer",
+         "footprint": 33178944
+        },
+        {
+         "pid": 2488,
+         "kind": "renderer",
+         "footprint": 32703808
+        },
+        {
+         "pid": 2485,
+         "kind": "renderer",
+         "footprint": 32605504
+        },
+        {
+         "pid": 2468,
+         "kind": "renderer",
+         "footprint": 21988672
+        },
+        {
+         "pid": 2464,
+         "kind": "renderer",
+         "footprint": 18990448
+        },
+        {
+         "pid": 2459,
+         "kind": "utility:NetworkService",
+         "footprint": 13042696
+        },
+        {
+         "pid": 2490,
+         "kind": "renderer",
+         "footprint": 12076208
+        },
+        {
+         "pid": 2461,
+         "kind": "utility:StorageService",
+         "footprint": 7111616
+        },
+        {
+         "pid": 2463,
+         "kind": "SetStoreUpdateService",
+         "footprint": 2720032
+        }
+       ],
+       "pressure": 1
+      },
+      "cpu_percent": 3.2227881944444445,
+      "cpu_processes": [
+       {
+        "pid": 2455,
+        "kind": "Browser",
+        "cpu_percent": 0.527
+       },
+       {
+        "pid": 2481,
+        "kind": "renderer",
+        "cpu_percent": 0.346
+       },
+       {
+        "pid": 2473,
+        "kind": "renderer",
+        "cpu_percent": 0.312
+       },
+       {
+        "pid": 2479,
+        "kind": "renderer",
+        "cpu_percent": 0.303
+       },
+       {
+        "pid": 2475,
+        "kind": "renderer",
+        "cpu_percent": 0.281
+       },
+       {
+        "pid": 2465,
+        "kind": "renderer",
+        "cpu_percent": 0.241
+       },
+       {
+        "pid": 2485,
+        "kind": "renderer",
+        "cpu_percent": 0.24
+       },
+       {
+        "pid": 2482,
+        "kind": "renderer",
+        "cpu_percent": 0.232
+       },
+       {
+        "pid": 2474,
+        "kind": "renderer",
+        "cpu_percent": 0.219
+       },
+       {
+        "pid": 2488,
+        "kind": "renderer",
+        "cpu_percent": 0.218
+       },
+       {
+        "pid": 2489,
+        "kind": "renderer",
+        "cpu_percent": 0.21
+       },
+       {
+        "pid": 2459,
+        "kind": "utility:NetworkService",
+        "cpu_percent": 0.069
+       },
+       {
+        "pid": 2464,
+        "kind": "renderer",
+        "cpu_percent": 0.015
+       },
+       {
+        "pid": 2458,
+        "kind": "gpu-process",
+        "cpu_percent": 0.009
+       },
+       {
+        "pid": 2461,
+        "kind": "utility:StorageService",
+        "cpu_percent": 0.001
+       },
+       {
+        "pid": 2490,
+        "kind": "renderer",
+        "cpu_percent": 0.0
+       },
+       {
+        "pid": 2463,
+        "kind": "SetStoreUpdateService",
+        "cpu_percent": 0.0
+       },
+       {
+        "pid": 2480,
+        "kind": "MTLCompilerService",
+        "cpu_percent": 0.0
+       }
+      ],
+      "load_average_after_cpu": 1.76,
+      "discarded": {
+       "cefkit": 9,
+       "cefkit_report": "cefswift-benchmark discarded 9 of 9 (lifecycles: hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden)",
+       "chromium": 0
+      },
+      "after_discard": {
+       "total": 401894584,
+       "processes": [
+        {
+         "pid": 2455,
+         "kind": "Browser",
+         "footprint": 143410976
+        },
+        {
+         "pid": 2458,
+         "kind": "gpu-process",
+         "footprint": 123536848
+        },
+        {
+         "pid": 2489,
+         "kind": "renderer",
+         "footprint": 36029832
+        },
+        {
+         "pid": 2480,
+         "kind": "MTLCompilerService",
+         "footprint": 26313208
+        },
+        {
+         "pid": 2638,
+         "kind": "renderer",
+         "footprint": 21513512
+        },
+        {
+         "pid": 2464,
+         "kind": "renderer",
+         "footprint": 19809648
+        },
+        {
+         "pid": 2459,
+         "kind": "utility:NetworkService",
+         "footprint": 12567560
+        },
+        {
+         "pid": 2671,
+         "kind": "renderer",
+         "footprint": 12109000
+        },
+        {
+         "pid": 2461,
+         "kind": "utility:StorageService",
+         "footprint": 6357952
+        },
+        {
+         "pid": 2463,
+         "kind": "SetStoreUpdateService",
+         "footprint": 2720032
+        }
+       ],
+       "pressure": 1
+      }
+     },
+     {
+      "tabs": 10,
+      "load_average": 1.92,
+      "loaded": 10,
+      "load_seconds": 3.5699100494384766,
+      "idle": {
+       "total": 793238232,
+       "processes": [
+        {
+         "pid": 2733,
+         "kind": "gpu-process",
+         "footprint": 208864552
+        },
+        {
+         "pid": 2730,
+         "kind": "Browser",
+         "footprint": 155043760
+        },
+        {
+         "pid": 2743,
+         "kind": "renderer",
+         "footprint": 41895304
+        },
+        {
+         "pid": 2757,
+         "kind": "renderer",
+         "footprint": 41731464
+        },
+        {
+         "pid": 2751,
+         "kind": "renderer",
+         "footprint": 41518448
+        },
+        {
+         "pid": 2748,
+         "kind": "renderer",
+         "footprint": 35833152
+        },
+        {
+         "pid": 2752,
+         "kind": "renderer",
+         "footprint": 35374424
+        },
+        {
+         "pid": 2740,
+         "kind": "renderer",
+         "footprint": 34080136
+        },
+        {
+         "pid": 2747,
+         "kind": "renderer",
+         "footprint": 33883432
+        },
+        {
+         "pid": 2745,
+         "kind": "renderer",
+         "footprint": 33178968
+        },
+        {
+         "pid": 2756,
+         "kind": "renderer",
+         "footprint": 32654656
+        },
+        {
+         "pid": 2755,
+         "kind": "renderer",
+         "footprint": 32621888
+        },
+        {
+         "pid": 2742,
+         "kind": "renderer",
+         "footprint": 21923160
+        },
+        {
+         "pid": 2739,
+         "kind": "renderer",
+         "footprint": 18908504
+        },
+        {
+         "pid": 2734,
+         "kind": "utility:NetworkService",
+         "footprint": 12878808
+        },
+        {
+         "pid": 2759,
+         "kind": "renderer",
+         "footprint": 12125384
+        },
+        {
+         "pid": 2736,
+         "kind": "utility:StorageService",
+         "footprint": 7111640
+        },
+        {
+         "pid": 2738,
+         "kind": "SetStoreUpdateService",
+         "footprint": 2736440
+        }
+       ],
+       "pressure": 1
+      },
+      "cpu_percent": 3.2081687500000005,
+      "cpu_processes": [
+       {
+        "pid": 2730,
+        "kind": "Browser",
+        "cpu_percent": 0.61
+       },
+       {
+        "pid": 2751,
+        "kind": "renderer",
+        "cpu_percent": 0.32
+       },
+       {
+        "pid": 2748,
+        "kind": "renderer",
+        "cpu_percent": 0.279
+       },
+       {
+        "pid": 2743,
+        "kind": "renderer",
+        "cpu_percent": 0.27
+       },
+       {
+        "pid": 2747,
+        "kind": "renderer",
+        "cpu_percent": 0.267
+       },
+       {
+        "pid": 2740,
+        "kind": "renderer",
+        "cpu_percent": 0.258
+       },
+       {
+        "pid": 2745,
+        "kind": "renderer",
+        "cpu_percent": 0.244
+       },
+       {
+        "pid": 2752,
+        "kind": "renderer",
+        "cpu_percent": 0.228
+       },
+       {
+        "pid": 2756,
+        "kind": "renderer",
+        "cpu_percent": 0.21
+       },
+       {
+        "pid": 2755,
+        "kind": "renderer",
+        "cpu_percent": 0.188
+       },
+       {
+        "pid": 2757,
+        "kind": "renderer",
+        "cpu_percent": 0.163
+       },
+       {
+        "pid": 2734,
+        "kind": "utility:NetworkService",
+        "cpu_percent": 0.09
+       },
+       {
+        "pid": 2739,
+        "kind": "renderer",
+        "cpu_percent": 0.039
+       },
+       {
+        "pid": 2733,
+        "kind": "gpu-process",
+        "cpu_percent": 0.036
+       },
+       {
+        "pid": 2736,
+        "kind": "utility:StorageService",
+        "cpu_percent": 0.004
+       },
+       {
+        "pid": 2759,
+        "kind": "renderer",
+        "cpu_percent": 0.002
+       },
+       {
+        "pid": 2738,
+        "kind": "SetStoreUpdateService",
+        "cpu_percent": 0.0
+       }
+      ],
+      "load_average_after_cpu": 4.02,
+      "discarded": {
+       "cefkit": 9,
+       "cefkit_report": "cefswift-benchmark discarded 9 of 9 (lifecycles: hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden)",
+       "chromium": 0
+      },
+      "after_discard": {
+       "total": 376335016,
+       "processes": [
+        {
+         "pid": 2730,
+         "kind": "Browser",
+         "footprint": 147572680
+        },
+        {
+         "pid": 2733,
+         "kind": "gpu-process",
+         "footprint": 122012968
+        },
+        {
+         "pid": 2757,
+         "kind": "renderer",
+         "footprint": 36504968
+        },
+        {
+         "pid": 3226,
+         "kind": "renderer",
+         "footprint": 21480768
+        },
+        {
+         "pid": 2739,
+         "kind": "renderer",
+         "footprint": 19694960
+        },
+        {
+         "pid": 3348,
+         "kind": "renderer",
+         "footprint": 11994264
+        },
+        {
+         "pid": 2734,
+         "kind": "utility:NetworkService",
+         "footprint": 10191832
+        },
+        {
+         "pid": 2736,
+         "kind": "utility:StorageService",
+         "footprint": 6357976
+        },
+        {
+         "pid": 2738,
+         "kind": "SetStoreUpdateService",
+         "footprint": 2736440
+        }
+       ],
+       "pressure": 2
+      }
+     },
+     {
+      "tabs": 10,
+      "load_average": 2.95,
+      "loaded": 10,
+      "load_seconds": 4.155786991119385,
+      "idle": {
+       "total": 787831440,
+       "processes": [
+        {
+         "pid": 3592,
+         "kind": "gpu-process",
+         "footprint": 207439192
+        },
+        {
+         "pid": 3587,
+         "kind": "Browser",
+         "footprint": 154879992
+        },
+        {
+         "pid": 3610,
+         "kind": "renderer",
+         "footprint": 41452888
+        },
+        {
+         "pid": 3618,
+         "kind": "renderer",
+         "footprint": 40420720
+        },
+        {
+         "pid": 3606,
+         "kind": "renderer",
+         "footprint": 40387928
+        },
+        {
+         "pid": 3609,
+         "kind": "renderer",
+         "footprint": 35849560
+        },
+        {
+         "pid": 3601,
+         "kind": "renderer",
+         "footprint": 34293080
+        },
+        {
+         "pid": 3613,
+         "kind": "renderer",
+         "footprint": 33899864
+        },
+        {
+         "pid": 3608,
+         "kind": "renderer",
+         "footprint": 33883456
+        },
+        {
+         "pid": 3607,
+         "kind": "renderer",
+         "footprint": 33178944
+        },
+        {
+         "pid": 3615,
+         "kind": "renderer",
+         "footprint": 32802088
+        },
+        {
+         "pid": 3614,
+         "kind": "renderer",
+         "footprint": 32703832
+        },
+        {
+         "pid": 3605,
+         "kind": "renderer",
+         "footprint": 21972336
+        },
+        {
+         "pid": 3600,
+         "kind": "renderer",
+         "footprint": 18924864
+        },
+        {
+         "pid": 3593,
+         "kind": "utility:NetworkService",
+         "footprint": 12960728
+        },
+        {
+         "pid": 3619,
+         "kind": "renderer",
+         "footprint": 12076184
+        },
+        {
+         "pid": 3595,
+         "kind": "utility:StorageService",
+         "footprint": 7111640
+        },
+        {
+         "pid": 3599,
+         "kind": "SetStoreUpdateService",
+         "footprint": 2670880
+        }
+       ],
+       "pressure": 1
+      },
+      "cpu_percent": 3.2838644444444434,
+      "cpu_processes": [
+       {
+        "pid": 3587,
+        "kind": "Browser",
+        "cpu_percent": 0.546
+       },
+       {
+        "pid": 3610,
+        "kind": "renderer",
+        "cpu_percent": 0.306
+       },
+       {
+        "pid": 3606,
+        "kind": "renderer",
+        "cpu_percent": 0.305
+       },
+       {
+        "pid": 3609,
+        "kind": "renderer",
+        "cpu_percent": 0.301
+       },
+       {
+        "pid": 3613,
+        "kind": "renderer",
+        "cpu_percent": 0.288
+       },
+       {
+        "pid": 3608,
+        "kind": "renderer",
+        "cpu_percent": 0.273
+       },
+       {
+        "pid": 3607,
+        "kind": "renderer",
+        "cpu_percent": 0.253
+       },
+       {
+        "pid": 3615,
+        "kind": "renderer",
+        "cpu_percent": 0.246
+       },
+       {
+        "pid": 3601,
+        "kind": "renderer",
+        "cpu_percent": 0.245
+       },
+       {
+        "pid": 3614,
+        "kind": "renderer",
+        "cpu_percent": 0.22
+       },
+       {
+        "pid": 3618,
+        "kind": "renderer",
+        "cpu_percent": 0.192
+       },
+       {
+        "pid": 3593,
+        "kind": "utility:NetworkService",
+        "cpu_percent": 0.083
+       },
+       {
+        "pid": 3600,
+        "kind": "renderer",
+        "cpu_percent": 0.014
+       },
+       {
+        "pid": 3592,
+        "kind": "gpu-process",
+        "cpu_percent": 0.01
+       },
+       {
+        "pid": 3595,
+        "kind": "utility:StorageService",
+        "cpu_percent": 0.001
+       },
+       {
+        "pid": 3619,
+        "kind": "renderer",
+        "cpu_percent": 0.0
+       },
+       {
+        "pid": 3599,
+        "kind": "SetStoreUpdateService",
+        "cpu_percent": 0.0
+       }
+      ],
+      "load_average_after_cpu": 2.63,
+      "discarded": {
+       "cefkit": 9,
+       "cefkit_report": "cefswift-benchmark discarded 9 of 9 (lifecycles: hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden)",
+       "chromium": 0
+      },
+      "after_discard": {
+       "total": 374794992,
+       "processes": [
+        {
+         "pid": 3587,
+         "kind": "Browser",
+         "footprint": 147228664
+        },
+        {
+         "pid": 3592,
+         "kind": "gpu-process",
+         "footprint": 121390424
+        },
+        {
+         "pid": 3618,
+         "kind": "renderer",
+         "footprint": 35063176
+        },
+        {
+         "pid": 3790,
+         "kind": "renderer",
+         "footprint": 21431592
+        },
+        {
+         "pid": 3600,
+         "kind": "renderer",
+         "footprint": 18466136
+        },
+        {
+         "pid": 3593,
+         "kind": "utility:NetworkService",
+         "footprint": 12436440
+        },
+        {
+         "pid": 3856,
+         "kind": "renderer",
+         "footprint": 12158152
+        },
+        {
+         "pid": 3595,
+         "kind": "utility:StorageService",
+         "footprint": 6357976
+        },
+        {
+         "pid": 3599,
+         "kind": "SetStoreUpdateService",
+         "footprint": 2670880
+        }
+       ],
+       "pressure": 1
+      }
+     }
+    ],
+    "16": [
+     {
+      "tabs": 16,
+      "load_average": 2.32,
+      "loaded": 16,
+      "load_seconds": 5.903151750564575,
+      "idle": {
+       "total": 1052539888,
+       "processes": [
+        {
+         "pid": 3922,
+         "kind": "gpu-process",
+         "footprint": 216991016
+        },
+        {
+         "pid": 3917,
+         "kind": "Browser",
+         "footprint": 171837240
+        },
+        {
+         "pid": 3954,
+         "kind": "renderer",
+         "footprint": 41977224
+        },
+        {
+         "pid": 3938,
+         "kind": "renderer",
+         "footprint": 41583984
+        },
+        {
+         "pid": 3944,
+         "kind": "renderer",
+         "footprint": 41141592
+        },
+        {
+         "pid": 3932,
+         "kind": "renderer",
+         "footprint": 40469872
+        },
+        {
+         "pid": 3951,
+         "kind": "renderer",
+         "footprint": 35849584
+        },
+        {
+         "pid": 3935,
+         "kind": "renderer",
+         "footprint": 35784000
+        },
+        {
+         "pid": 3958,
+         "kind": "renderer",
+         "footprint": 35407192
+        },
+        {
+         "pid": 3950,
+         "kind": "renderer",
+         "footprint": 35325296
+        },
+        {
+         "pid": 3959,
+         "kind": "renderer",
+         "footprint": 34194824
+        },
+        {
+         "pid": 3939,
+         "kind": "renderer",
+         "footprint": 34014528
+        },
+        {
+         "pid": 3934,
+         "kind": "renderer",
+         "footprint": 33965352
+        },
+        {
+         "pid": 3929,
+         "kind": "renderer",
+         "footprint": 33867144
+        },
+        {
+         "pid": 3945,
+         "kind": "renderer",
+         "footprint": 33277248
+        },
+        {
+         "pid": 3933,
+         "kind": "renderer",
+         "footprint": 33162560
+        },
+        {
+         "pid": 3941,
+         "kind": "renderer",
+         "footprint": 32687448
+        },
+        {
+         "pid": 3943,
+         "kind": "renderer",
+         "footprint": 32687400
+        },
+        {
+         "pid": 3955,
+         "kind": "MTLCompilerService",
+         "footprint": 23921096
+        },
+        {
+         "pid": 3931,
+         "kind": "renderer",
+         "footprint": 21939520
+        },
+        {
+         "pid": 3928,
+         "kind": "renderer",
+         "footprint": 19596632
+        },
+        {
+         "pid": 3923,
+         "kind": "utility:NetworkService",
+         "footprint": 14058456
+        },
+        {
+         "pid": 3962,
+         "kind": "renderer",
+         "footprint": 12059824
+        },
+        {
+         "pid": 3925,
+         "kind": "utility:StorageService",
+         "footprint": 7685056
+        },
+        {
+         "pid": 3927,
+         "kind": "SetStoreUpdateService",
+         "footprint": 2720056
+        }
+       ],
+       "pressure": 1
+      },
+      "cpu_percent": 4.067994722222224,
+      "cpu_processes": [
+       {
+        "pid": 3917,
+        "kind": "Browser",
+        "cpu_percent": 0.64
+       },
+       {
+        "pid": 3938,
+        "kind": "renderer",
+        "cpu_percent": 0.319
+       },
+       {
+        "pid": 3954,
+        "kind": "renderer",
+        "cpu_percent": 0.31
+       },
+       {
+        "pid": 3951,
+        "kind": "renderer",
+        "cpu_percent": 0.284
+       },
+       {
+        "pid": 3944,
+        "kind": "renderer",
+        "cpu_percent": 0.28
+       },
+       {
+        "pid": 3939,
+        "kind": "renderer",
+        "cpu_percent": 0.275
+       },
+       {
+        "pid": 3950,
+        "kind": "renderer",
+        "cpu_percent": 0.271
+       },
+       {
+        "pid": 3941,
+        "kind": "renderer",
+        "cpu_percent": 0.259
+       },
+       {
+        "pid": 3945,
+        "kind": "renderer",
+        "cpu_percent": 0.254
+       },
+       {
+        "pid": 3943,
+        "kind": "renderer",
+        "cpu_percent": 0.247
+       },
+       {
+        "pid": 3958,
+        "kind": "renderer",
+        "cpu_percent": 0.228
+       },
+       {
+        "pid": 3959,
+        "kind": "renderer",
+        "cpu_percent": 0.175
+       },
+       {
+        "pid": 3935,
+        "kind": "renderer",
+        "cpu_percent": 0.131
+       },
+       {
+        "pid": 3934,
+        "kind": "renderer",
+        "cpu_percent": 0.123
+       },
+       {
+        "pid": 3933,
+        "kind": "renderer",
+        "cpu_percent": 0.099
+       },
+       {
+        "pid": 3923,
+        "kind": "utility:NetworkService",
+        "cpu_percent": 0.094
+       },
+       {
+        "pid": 3922,
+        "kind": "gpu-process",
+        "cpu_percent": 0.031
+       },
+       {
+        "pid": 3928,
+        "kind": "renderer",
+        "cpu_percent": 0.028
+       },
+       {
+        "pid": 3925,
+        "kind": "utility:StorageService",
+        "cpu_percent": 0.009
+       },
+       {
+        "pid": 3932,
+        "kind": "renderer",
+        "cpu_percent": 0.005
+       },
+       {
+        "pid": 3929,
+        "kind": "renderer",
+        "cpu_percent": 0.004
+       },
+       {
+        "pid": 3962,
+        "kind": "renderer",
+        "cpu_percent": 0.001
+       },
+       {
+        "pid": 3927,
+        "kind": "SetStoreUpdateService",
+        "cpu_percent": 0.0
+       },
+       {
+        "pid": 3955,
+        "kind": "MTLCompilerService",
+        "cpu_percent": 0.0
+       }
+      ],
+      "load_average_after_cpu": 2.63,
+      "discarded": {
+       "cefkit": 15,
+       "cefkit_report": "cefswift-benchmark discarded 15 of 15 (lifecycles: hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden)",
+       "chromium": 0
+      },
+      "after_discard": {
+       "total": 420719776,
+       "processes": [
+        {
+         "pid": 3917,
+         "kind": "Browser",
+         "footprint": 165136160
+        },
+        {
+         "pid": 3922,
+         "kind": "gpu-process",
+         "footprint": 123880744
+        },
+        {
+         "pid": 3959,
+         "kind": "renderer",
+         "footprint": 31573384
+        },
+        {
+         "pid": 3955,
+         "kind": "MTLCompilerService",
+         "footprint": 23921096
+        },
+        {
+         "pid": 4148,
+         "kind": "renderer",
+         "footprint": 23496168
+        },
+        {
+         "pid": 3928,
+         "kind": "renderer",
+         "footprint": 20694384
+        },
+        {
+         "pid": 3923,
+         "kind": "utility:NetworkService",
+         "footprint": 13075416
+        },
+        {
+         "pid": 4183,
+         "kind": "renderer",
+         "footprint": 12027104
+        },
+        {
+         "pid": 3925,
+         "kind": "utility:StorageService",
+         "footprint": 6538176
+        },
+        {
+         "pid": 3927,
+         "kind": "SetStoreUpdateService",
+         "footprint": 2736440
+        }
+       ],
+       "pressure": 1
+      }
+     },
+     {
+      "tabs": 16,
+      "load_average": 2.08,
+      "loaded": 16,
+      "load_seconds": 5.277215003967285,
+      "idle": {
+       "total": 1023457616,
+       "processes": [
+        {
+         "pid": 4295,
+         "kind": "gpu-process",
+         "footprint": 215745856
+        },
+        {
+         "pid": 4292,
+         "kind": "Browser",
+         "footprint": 172476216
+        },
+        {
+         "pid": 4315,
+         "kind": "renderer",
+         "footprint": 40715560
+        },
+        {
+         "pid": 4319,
+         "kind": "renderer",
+         "footprint": 40502640
+        },
+        {
+         "pid": 4327,
+         "kind": "renderer",
+         "footprint": 40486256
+        },
+        {
+         "pid": 4309,
+         "kind": "renderer",
+         "footprint": 40437056
+        },
+        {
+         "pid": 4314,
+         "kind": "renderer",
+         "footprint": 35734848
+        },
+        {
+         "pid": 4326,
+         "kind": "renderer",
+         "footprint": 35718488
+        },
+        {
+         "pid": 4316,
+         "kind": "renderer",
+         "footprint": 35341680
+        },
+        {
+         "pid": 4325,
+         "kind": "renderer",
+         "footprint": 35128664
+        },
+        {
+         "pid": 4304,
+         "kind": "renderer",
+         "footprint": 34162056
+        },
+        {
+         "pid": 4311,
+         "kind": "renderer",
+         "footprint": 33932608
+        },
+        {
+         "pid": 4332,
+         "kind": "renderer",
+         "footprint": 33932560
+        },
+        {
+         "pid": 4322,
+         "kind": "renderer",
+         "footprint": 33260840
+        },
+        {
+         "pid": 4310,
+         "kind": "renderer",
+         "footprint": 33244432
+        },
+        {
+         "pid": 4333,
+         "kind": "renderer",
+         "footprint": 32736600
+        },
+        {
+         "pid": 4318,
+         "kind": "renderer",
+         "footprint": 32703760
+        },
+        {
+         "pid": 4317,
+         "kind": "renderer",
+         "footprint": 32638248
+        },
+        {
+         "pid": 4308,
+         "kind": "renderer",
+         "footprint": 21874032
+        },
+        {
+         "pid": 4303,
+         "kind": "renderer",
+         "footprint": 19711344
+        },
+        {
+         "pid": 4296,
+         "kind": "utility:NetworkService",
+         "footprint": 14025736
+        },
+        {
+         "pid": 4336,
+         "kind": "renderer",
+         "footprint": 12158152
+        },
+        {
+         "pid": 4298,
+         "kind": "utility:StorageService",
+         "footprint": 7668672
+        },
+        {
+         "pid": 4300,
+         "kind": "SetStoreUpdateService",
+         "footprint": 2720032
+        }
+       ],
+       "pressure": 1
+      },
+      "cpu_percent": 4.646414027777779,
+      "cpu_processes": [
+       {
+        "pid": 4292,
+        "kind": "Browser",
+        "cpu_percent": 0.652
+       },
+       {
+        "pid": 4327,
+        "kind": "renderer",
+        "cpu_percent": 0.33
+       },
+       {
+        "pid": 4319,
+        "kind": "renderer",
+        "cpu_percent": 0.32
+       },
+       {
+        "pid": 4315,
+        "kind": "renderer",
+        "cpu_percent": 0.316
+       },
+       {
+        "pid": 4314,
+        "kind": "renderer",
+        "cpu_percent": 0.309
+       },
+       {
+        "pid": 4326,
+        "kind": "renderer",
+        "cpu_percent": 0.278
+       },
+       {
+        "pid": 4332,
+        "kind": "renderer",
+        "cpu_percent": 0.275
+       },
+       {
+        "pid": 4311,
+        "kind": "renderer",
+        "cpu_percent": 0.263
+       },
+       {
+        "pid": 4325,
+        "kind": "renderer",
+        "cpu_percent": 0.262
+       },
+       {
+        "pid": 4317,
+        "kind": "renderer",
+        "cpu_percent": 0.253
+       },
+       {
+        "pid": 4318,
+        "kind": "renderer",
+        "cpu_percent": 0.245
+       },
+       {
+        "pid": 4316,
+        "kind": "renderer",
+        "cpu_percent": 0.24
+       },
+       {
+        "pid": 4322,
+        "kind": "renderer",
+        "cpu_percent": 0.225
+       },
+       {
+        "pid": 4333,
+        "kind": "renderer",
+        "cpu_percent": 0.184
+       },
+       {
+        "pid": 4309,
+        "kind": "renderer",
+        "cpu_percent": 0.126
+       },
+       {
+        "pid": 4310,
+        "kind": "renderer",
+        "cpu_percent": 0.112
+       },
+       {
+        "pid": 4296,
+        "kind": "utility:NetworkService",
+        "cpu_percent": 0.109
+       },
+       {
+        "pid": 4304,
+        "kind": "renderer",
+        "cpu_percent": 0.096
+       },
+       {
+        "pid": 4295,
+        "kind": "gpu-process",
+        "cpu_percent": 0.027
+       },
+       {
+        "pid": 4303,
+        "kind": "renderer",
+        "cpu_percent": 0.018
+       },
+       {
+        "pid": 4298,
+        "kind": "utility:StorageService",
+        "cpu_percent": 0.007
+       },
+       {
+        "pid": 4336,
+        "kind": "renderer",
+        "cpu_percent": 0.001
+       },
+       {
+        "pid": 4300,
+        "kind": "SetStoreUpdateService",
+        "cpu_percent": 0.0
+       }
+      ],
+      "load_average_after_cpu": 2.15,
+      "discarded": {
+       "cefkit": 15,
+       "cefkit_report": "cefswift-benchmark discarded 15 of 15 (lifecycles: hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden)",
+       "chromium": 0
+      },
+      "after_discard": {
+       "total": 392620544,
+       "processes": [
+        {
+         "pid": 4292,
+         "kind": "Browser",
+         "footprint": 165791520
+        },
+        {
+         "pid": 4295,
+         "kind": "gpu-process",
+         "footprint": 123471096
+        },
+        {
+         "pid": 4333,
+         "kind": "renderer",
+         "footprint": 30918024
+        },
+        {
+         "pid": 4532,
+         "kind": "renderer",
+         "footprint": 21529896
+        },
+        {
+         "pid": 4303,
+         "kind": "renderer",
+         "footprint": 18908576
+        },
+        {
+         "pid": 4296,
+         "kind": "utility:NetworkService",
+         "footprint": 13124616
+        },
+        {
+         "pid": 4563,
+         "kind": "renderer",
+         "footprint": 12108976
+        },
+        {
+         "pid": 4298,
+         "kind": "utility:StorageService",
+         "footprint": 6521792
+        },
+        {
+         "pid": 4300,
+         "kind": "SetStoreUpdateService",
+         "footprint": 2720032
+        }
+       ],
+       "pressure": 1
+      }
+     },
+     {
+      "tabs": 16,
+      "load_average": 1.87,
+      "loaded": 16,
+      "load_seconds": 5.426805257797241,
+      "idle": {
+       "total": 1033911160,
+       "processes": [
+        {
+         "pid": 4670,
+         "kind": "gpu-process",
+         "footprint": 216646928
+        },
+        {
+         "pid": 4667,
+         "kind": "Browser",
+         "footprint": 173524792
+        },
+        {
+         "pid": 4693,
+         "kind": "renderer",
+         "footprint": 43796016
+        },
+        {
+         "pid": 4707,
+         "kind": "renderer",
+         "footprint": 41846128
+        },
+        {
+         "pid": 4701,
+         "kind": "renderer",
+         "footprint": 41813384
+        },
+        {
+         "pid": 4681,
+         "kind": "renderer",
+         "footprint": 41223536
+        },
+        {
+         "pid": 4706,
+         "kind": "renderer",
+         "footprint": 38979120
+        },
+        {
+         "pid": 4688,
+         "kind": "renderer",
+         "footprint": 35767616
+        },
+        {
+         "pid": 4709,
+         "kind": "renderer",
+         "footprint": 35439960
+        },
+        {
+         "pid": 4677,
+         "kind": "renderer",
+         "footprint": 35259760
+        },
+        {
+         "pid": 4696,
+         "kind": "renderer",
+         "footprint": 34014504
+        },
+        {
+         "pid": 4711,
+         "kind": "renderer",
+         "footprint": 33998216
+        },
+        {
+         "pid": 4703,
+         "kind": "renderer",
+         "footprint": 33948992
+        },
+        {
+         "pid": 4687,
+         "kind": "renderer",
+         "footprint": 33817896
+        },
+        {
+         "pid": 4684,
+         "kind": "renderer",
+         "footprint": 33309992
+        },
+        {
+         "pid": 4702,
+         "kind": "renderer",
+         "footprint": 33293656
+        },
+        {
+         "pid": 4700,
+         "kind": "renderer",
+         "footprint": 32687400
+        },
+        {
+         "pid": 4699,
+         "kind": "renderer",
+         "footprint": 32621888
+        },
+        {
+         "pid": 4680,
+         "kind": "renderer",
+         "footprint": 22594904
+        },
+        {
+         "pid": 4676,
+         "kind": "renderer",
+         "footprint": 20383088
+        },
+        {
+         "pid": 4671,
+         "kind": "utility:NetworkService",
+         "footprint": 12125168
+        },
+        {
+         "pid": 4712,
+         "kind": "renderer",
+         "footprint": 12092592
+        },
+        {
+         "pid": 4673,
+         "kind": "utility:StorageService",
+         "footprint": 8160192
+        },
+        {
+         "pid": 4675,
+         "kind": "SetStoreUpdateService",
+         "footprint": 2720056
+        }
+       ],
+       "pressure": 2
+      },
+      "cpu_percent": 4.827448472222227,
+      "cpu_processes": [
+       {
+        "pid": 4667,
+        "kind": "Browser",
+        "cpu_percent": 0.753
+       },
+       {
+        "pid": 4707,
+        "kind": "renderer",
+        "cpu_percent": 0.354
+       },
+       {
+        "pid": 4701,
+        "kind": "renderer",
+        "cpu_percent": 0.346
+       },
+       {
+        "pid": 4688,
+        "kind": "renderer",
+        "cpu_percent": 0.339
+       },
+       {
+        "pid": 4693,
+        "kind": "renderer",
+        "cpu_percent": 0.336
+       },
+       {
+        "pid": 4696,
+        "kind": "renderer",
+        "cpu_percent": 0.304
+       },
+       {
+        "pid": 4706,
+        "kind": "renderer",
+        "cpu_percent": 0.288
+       },
+       {
+        "pid": 4699,
+        "kind": "renderer",
+        "cpu_percent": 0.285
+       },
+       {
+        "pid": 4700,
+        "kind": "renderer",
+        "cpu_percent": 0.269
+       },
+       {
+        "pid": 4703,
+        "kind": "renderer",
+        "cpu_percent": 0.264
+       },
+       {
+        "pid": 4709,
+        "kind": "renderer",
+        "cpu_percent": 0.257
+       },
+       {
+        "pid": 4702,
+        "kind": "renderer",
+        "cpu_percent": 0.246
+       },
+       {
+        "pid": 4711,
+        "kind": "renderer",
+        "cpu_percent": 0.182
+       },
+       {
+        "pid": 4681,
+        "kind": "renderer",
+        "cpu_percent": 0.148
+       },
+       {
+        "pid": 4687,
+        "kind": "renderer",
+        "cpu_percent": 0.14
+       },
+       {
+        "pid": 4684,
+        "kind": "renderer",
+        "cpu_percent": 0.12
+       },
+       {
+        "pid": 4671,
+        "kind": "utility:NetworkService",
+        "cpu_percent": 0.106
+       },
+       {
+        "pid": 4670,
+        "kind": "gpu-process",
+        "cpu_percent": 0.037
+       },
+       {
+        "pid": 4676,
+        "kind": "renderer",
+        "cpu_percent": 0.033
+       },
+       {
+        "pid": 4673,
+        "kind": "utility:StorageService",
+        "cpu_percent": 0.012
+       },
+       {
+        "pid": 4712,
+        "kind": "renderer",
+        "cpu_percent": 0.005
+       },
+       {
+        "pid": 4677,
+        "kind": "renderer",
+        "cpu_percent": 0.005
+       },
+       {
+        "pid": 4675,
+        "kind": "SetStoreUpdateService",
+        "cpu_percent": 0.0
+       }
+      ],
+      "load_average_after_cpu": 2.4,
+      "discarded": {
+       "cefkit": 15,
+       "cefkit_report": "cefswift-benchmark discarded 15 of 15 (lifecycles: hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden, hidden)",
+       "chromium": 0
+      },
+      "after_discard": {
+       "total": 391309488,
+       "processes": [
+        {
+         "pid": 4667,
+         "kind": "Browser",
+         "footprint": 166528800
+        },
+        {
+         "pid": 4670,
+         "kind": "gpu-process",
+         "footprint": 123094240
+        },
+        {
+         "pid": 4711,
+         "kind": "renderer",
+         "footprint": 31884680
+        },
+        {
+         "pid": 4976,
+         "kind": "renderer",
+         "footprint": 21611840
+        },
+        {
+         "pid": 4676,
+         "kind": "renderer",
+         "footprint": 21316976
+        },
+        {
+         "pid": 5007,
+         "kind": "renderer",
+         "footprint": 12092616
+        },
+        {
+         "pid": 4671,
+         "kind": "utility:NetworkService",
+         "footprint": 10978288
+        },
+        {
+         "pid": 4673,
+         "kind": "utility:StorageService",
+         "footprint": 6751168
+        }
+       ],
+       "pressure": 2
+      }
+     }
+    ]
+   }
+  }
+ }
+}

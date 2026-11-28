@@ -194,6 +194,14 @@ the machine's load. CI's Footprint step measures
 both examples on its virtual machine, writes the numbers to the run
 summary, and fails only above wide bounds that a gross regression crosses.
 
+To compare the Browser example with other browsers (launch to first
+paint, memory with 1, 10 and 16 tabs and after discarding, idle CPU,
+size), run `Scripts/bench/bench.py --cefswift Examples/dist/Browser.app
+--chrome <Chrome or Chrome for Testing.app> --json results.json` on a
+quiet Mac; its documentation describes the method, and the design notes'
+[A CefSwift browser beside other browsers](docs/design-notes.md#a-cefswift-browser-beside-other-browsers)
+the last results.
+
 ## Measure threads, lifecycle and frames
 
 `SelfTest -benchmark <name>` runs one measurement instead of the checks
@@ -234,13 +242,33 @@ loop.
 
 ## Check the documentation samples
 
-`Scripts/check-doc-samples.py` compiles every Swift block in `README.md`
-and `docs/*.md` against this checkout, for macOS 14; CI runs it. It does
-not read `CONTRIBUTING.md` or `Examples/README.md`. Run it after
+`Scripts/check-doc-samples.py` compiles every Swift block in `README.md`,
+`docs/*.md`, the website's page openings (`www/pages/`) and the agent
+skills (`skills/`) against this checkout, for macOS 14; CI runs it. It does
+not read `CONTRIBUTING.md` or `Examples/README.md`. Blocks that are files
+of one app start with their path (`// Sources/MyBrowser/TopBar.swift`) and
+compile together. Run it after
 changing public API or a sample. Names an app would define (`page`,
 `openTab`, …) come from stubs in the script; add one there when a sample
 needs it, never a stub of CefSwift API. A sample that needs a later macOS
 says so in a comment (`// macOS 15`).
+
+## Build the API reference
+
+Each public module has a DocC catalog (`Sources/<Module>/<Module>.docc`)
+with its landing page and topic groups; CefSwiftUI's also has the "Build
+a browser" article. The Swift Package Index builds them from `.spi.yml`,
+and CI's `xcode` job builds them on main. Building the reference uses
+`xcodebuild docbuild`, since the Command Line Tools do not ship `docc`;
+the library and apps build on every track without it:
+
+```sh
+xcodebuild docbuild -scheme CefKit -destination 'generic/platform=macOS' \
+    -derivedDataPath .build/docbuild
+```
+
+Add a new public type to its module's topic groups, so it is not left
+in "Other".
 
 ## Regenerate the C bridge
 

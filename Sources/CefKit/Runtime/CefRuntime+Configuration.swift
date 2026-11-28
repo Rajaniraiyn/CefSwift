@@ -169,6 +169,11 @@ extension CefRuntime {
         /// speed and resilience. See ``CefRuntime/ProcessPolicy``.
         public var processPolicy: CefRuntime.ProcessPolicy = .automatic
 
+        /// How many hidden pages keep their last frame in the GPU process,
+        /// so that showing them again is instant. See
+        /// ``CefRuntime/SavedFrames``.
+        public var savedFrames: CefRuntime.SavedFrames = .limited
+
         /// Chromium features to switch on (`--enable-features`), by name.
         public var enabledFeatures: Set<String> = []
 
