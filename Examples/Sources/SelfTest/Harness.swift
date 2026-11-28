@@ -12,6 +12,8 @@ import Foundation
 // - `SELFTEST_ISOLATED=1` runs each group in a process of its own, with its
 //   own cache directory, and kills one that outlives its deadline.
 // - `SELFTEST_JSON=<path>` writes every result as JSON.
+// - CI splits the groups between runners itself (Scripts/select-tests.py)
+//   and gives each its part as `SELFTEST_ONLY`.
 
 /// Every line the checks print passes through here, so that results
 /// printed directly, such as SKIP lines and a child process's lines, are
