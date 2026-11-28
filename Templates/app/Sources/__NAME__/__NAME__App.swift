@@ -20,7 +20,7 @@ struct __NAME__App: CefSwiftApp {
         return configuration
     }
 
-    @State private var model = AppModel()
+    @ViewState private var model = AppModel()
 
     var body: some Scene {
         WindowGroup {
@@ -168,3 +168,7 @@ final class SmokeTest: CefPageDelegate {
         NSApp.terminate(nil)
     }
 }
+
+/// SwiftUI's `State` under another name: with the Command Line Tools' macOS 27
+/// SDK, `@State` resolves to a macro whose plugin only Xcode ships.
+typealias ViewState = SwiftUI.State

@@ -61,7 +61,7 @@ extension CefPage {
 
     /// Reads every page's zoom level back, now and once Chromium has
     /// finished applying an asynchronous change.
-    static func refreshZoomLevels() {
+    package static func refreshZoomLevels() {
         refreshAll { $0.refreshZoomLevel() }
     }
 

@@ -20,8 +20,11 @@ import CefSwiftUI
 ///   last tab is the one in front.
 /// - `-cacheDirectory <path>` keeps Chromium's data there
 ///   (`CefRuntime.Configuration.browser`).
+/// - `-processPolicy onDemand|minimal` overrides the preset's
+///   ``CefRuntime/ProcessPolicy`` (`CefRuntime.Configuration.browser`).
 /// - `-benchmark YES` reports the first finished load and quits when
-///   standard input closes, for `Scripts/measure-footprint.py`.
+///   standard input closes, for `Scripts/measure-footprint.py`; the lines
+///   `use` and `discard` on standard input are the benchmarks' commands.
 ///
 /// Features read their own: `-appearance` (Appearance), `-showTaskManager`
 /// (TaskManager), `-showPageInfo` (PageInfo) and `-customChromiumPanels`
@@ -120,6 +123,7 @@ enum Benchmark {
         Thread.detachNewThread {
             while let line = readLine() {
                 if line == "use" { DispatchQueue.main.async { MainActor.assumeIsolated { useLikeAPerson(controller) } } }
+                if line == "discard" { DispatchQueue.main.async { MainActor.assumeIsolated { discardBackgroundTabs(controller) } } }
             }
             DispatchQueue.main.async { NSApp.terminate(nil) }
         }
@@ -142,6 +146,31 @@ enum Benchmark {
             NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: NSApp.mainMenu)
             try? await Task.sleep(for: .seconds(1))
             print("cefswift-benchmark used")
+            fflush(stdout)
+        }
+    }
+
+    /// The `discard` benchmark command (`Scripts/bench/bench.py`): discards
+    /// every tab but the one in front of each window, then prints
+    /// `cefswift-benchmark discarded <count> of <background tabs>`, with
+    /// each refusal and the tabs' lifecycles.
+    private static func discardBackgroundTabs(_ controller: BrowserController) {
+        Task {
+            let background = controller.allTabs.filter { !$0.isActive }.compactMap(\.page).filter { !$0.isDiscarded }
+            let lifecycles = background.map { "\($0.lifecycle)" }
+            var discarded = 0
+            var refusals: [String] = []
+            for page in background {
+                do {
+                    try await page.discard()
+                    discarded += 1
+                } catch {
+                    refusals.append("\(error)")
+                }
+            }
+            print("cefswift-benchmark discarded \(discarded) of \(background.count)"
+                  + " (lifecycles: \(lifecycles.joined(separator: ", ")))"
+                  + (refusals.isEmpty ? "" : " refused: \(refusals.joined(separator: "; "))"))
             fflush(stdout)
         }
     }

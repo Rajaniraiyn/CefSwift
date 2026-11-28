@@ -65,8 +65,15 @@ final class CefTabDiscarder {
     }
 
     private func call(_ function: String, _ arguments: CefJSON) async throws -> CefJSON {
-        try await CefProfile.default.serviceHosts.call(Self.module, function, arguments, timeout: .seconds(10))
+        try await CefProfile.default.serviceHosts.call(
+            Self.module, function, arguments, as: CefJSON.self, timeout: .seconds(10), keepsHostFor: Self.hostIdle)
     }
+
+    /// How long the service host stays after the last call. Discards come
+    /// in bursts (a memory saver going through the hidden tabs), and the
+    /// host's renderer, about 17 MiB, would otherwise outlive the tabs it
+    /// freed by ``CefServiceHosts/idleTimeout``.
+    static let hostIdle: Duration = .seconds(3)
 
     /// The blockers a look-up's reply (``matcher``) reports.
     static func blockers(fromLookUp reply: CefJSON) -> Set<CefPage.DiscardBlocker> {
