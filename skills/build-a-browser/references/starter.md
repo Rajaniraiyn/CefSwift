@@ -3,7 +3,9 @@
 `Package.swift`, `cefapp.json` and three Swift files. They compile against
 CefSwift 0.2 and bundle into an app whose Chromium windows carry your own
 tab strip and toolbar. Replace `MyBrowser` with the app's name everywhere
-(target, folder, struct, `cefapp.json`).
+(target, folder, struct, `cefapp.json`). With the Command Line Tools'
+macOS 27 SDK, `@State` needs the alias in
+[bundling](https://github.com/Rajaniraiyn/CefSwift/blob/main/docs/bundling.md#without-xcode) or the macOS 26 SDK.
 
 ```sh
 mkdir -p MyBrowser/Sources/MyBrowser && cd MyBrowser
