@@ -4,9 +4,10 @@
 #
 #   git tag v0.1.0 && git push origin v0.1.0
 #
-# Only a commit CI passed is released: the `ci` and `intel` jobs
-# of the CI workflow must have succeeded on the tagged commit. A commit
-# pushed to main has those runs; for any other, start CI on the tag first
+# Only a commit CI passed is released: the `ci` check of the CI workflow
+# must have succeeded on the tagged commit (on main and dispatched runs it
+# includes the Intel build). A commit pushed to main has that run unless a
+# newer push cancelled it; for any other, start CI on the tag first
 # (Actions → CI → Run workflow, or `gh workflow run ci.yml --ref <tag>`).
 # The gate waits for runs still in progress, up to 75 minutes.
 #
@@ -31,7 +32,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          REQUIRED: ci intel
+          REQUIRED: ci
         run: |
           deadline=$(( $(date +%s) + 75 * 60 ))
           while :; do
