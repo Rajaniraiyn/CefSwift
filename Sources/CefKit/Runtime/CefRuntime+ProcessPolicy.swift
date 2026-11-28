@@ -42,6 +42,31 @@ extension CefRuntime {
     }
 }
 
+extension CefRuntime {
+    /// How many hidden pages keep their last frame, and with it the tiles
+    /// their renderer drew, in the GPU process; set it with
+    /// ``CefRuntime/Configuration/savedFrames``.
+    ///
+    /// A page that comes back on screen with its frame saved — a tab
+    /// selected again, a window shown — shows it at once; without, it
+    /// shows once its renderer has drawn again, a frame or two later.
+    /// Each saved frame holds about as much memory as a window's worth of
+    /// pixels: 18 MiB for a 1200 × 1000 window at 2x.
+    public enum SavedFrames: Sendable, Equatable {
+        /// Chromium's choice: up to 10 frames, the visible ones included,
+        /// fewer as memory runs short (`ScalableFrameEviction`). Measured
+        /// with 16 tabs, the GPU process held 298 MiB.
+        case automatic
+        /// At most 5 frames, the visible ones included, and fewer as
+        /// memory runs short: the four pages last hidden come back at once.
+        /// Measured with 16 tabs, the GPU process held 207 MiB. The default.
+        case limited
+
+        /// Chromium's feature that scales the limit with available memory.
+        static let scalableFeature = "ScalableFrameEviction"
+    }
+}
+
 extension CefRuntime.Configuration {
     /// Chromium's feature for notifications through macOS's notification
     /// center; see ``Services/systemNotifications``.
@@ -54,6 +79,9 @@ extension CefRuntime.Configuration {
         var policy = processPolicy.features
         if services.systemNotifications == .disabled {
             policy.disabled.insert(Self.systemNotificationsFeature)
+        }
+        if savedFrames == .limited {
+            policy.disabled.insert(CefRuntime.SavedFrames.scalableFeature)
         }
         return (
             enabledFeatures.union(policy.enabled.subtracting(disabledFeatures)),
