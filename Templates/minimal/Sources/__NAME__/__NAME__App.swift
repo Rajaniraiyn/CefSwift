@@ -14,7 +14,7 @@ import SwiftUI
 struct __NAME__App: CefSwiftApp {
     static var runtimeConfiguration: CefRuntime.Configuration { .embedded }
 
-    @State private var page = CefPage(url: Self.startURL, delegate: SmokeTest.shared)
+    @ViewState private var page = CefPage(url: Self.startURL, delegate: SmokeTest.shared)
 
     var body: some Scene {
         WindowGroup {
@@ -57,3 +57,7 @@ final class SmokeTest: CefPageDelegate {
         NSApp.terminate(nil)
     }
 }
+
+/// SwiftUI's `State` under another name: with the Command Line Tools' macOS 27
+/// SDK, `@State` resolves to a macro whose plugin only Xcode ships.
+typealias ViewState = SwiftUI.State
