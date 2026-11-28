@@ -324,28 +324,42 @@ extension SelfTest {
                     && $0 !== SelfTest.window && !ours.contains(ObjectIdentifier($0))
             }
         }
-        // The row can be there before the page handles clicks on it: click
-        // again until Chromium opens its tab.
-        let arrived = await waitUntilAsync(timeout: .seconds(15)) {
-            let clicked = (try? await page.evaluateJavaScript("""
-                (() => {
-                  const deepAll = (sel, root = document) => [...root.querySelectorAll(sel)].concat(
-                    ...[...root.querySelectorAll('*')].filter(e => e.shadowRoot).map(e => deepAll(sel, e.shadowRoot)));
-                  const row = deepAll('#passwordManagerButton')[0];
-                  if (row) row.click();
-                  return !!row;
-                })()
-                """).boolValue) == true
-            guard clicked else { return false }
-            return await waitUntil(timeout: .seconds(2)) {
+        // The row can be there before the page handles clicks on it, so a
+        // click may do nothing: click again, but only while nothing has
+        // happened. A second click once Chromium is opening the tab makes it
+        // show that tab's window (the password manager is a singleton tab,
+        // which a click brings to the front).
+        let windowsBefore = Set(NSApp.windows.map(ObjectIdentifier.init))
+        func requested() -> Bool {
+            !opened.isEmpty || NSApp.windows.contains { !windowsBefore.contains(ObjectIdentifier($0)) }
+        }
+        var clicks = 0
+        let arrived = await waitUntilAsync(timeout: .seconds(20)) {
+            if !requested() {
+                let clicked = (try? await page.evaluateJavaScript("""
+                    (() => {
+                      const deepAll = (sel, root = document) => [...root.querySelectorAll(sel)].concat(
+                        ...[...root.querySelectorAll('*')].filter(e => e.shadowRoot).map(e => deepAll(sel, e.shadowRoot)));
+                      const row = deepAll('#passwordManagerButton')[0];
+                      if (row) row.click();
+                      return !!row;
+                    })()
+                    """).boolValue) == true
+                guard clicked else { return false }
+                clicks += 1
+            }
+            return await waitUntil(timeout: .seconds(6)) {
                 lookForChromiumWindow()
                 return !opened.isEmpty
             }
         }
         check("Chromium's own tab is handed over", arrived && opened.first?.host() == "password-manager",
-              detail: "\(opened)")
-        try? await Task.sleep(for: .milliseconds(500))
-        check("Chromium's own tab never shows its window", !sawChromiumWindow)
+              detail: "\(opened), \(clicks) click(s)")
+        _ = await waitUntil(timeout: .milliseconds(500)) {
+            lookForChromiumWindow()
+            return false
+        }
+        check("Chromium's own tab never shows its window", !sawChromiumWindow, detail: "\(clicks) click(s)")
         window.close()
         _ = await waitUntil { window.isClosed }
     }
