@@ -26,7 +26,7 @@ The default build system links the helper-startup library without the
 Address Sanitizer runtime, so that one uses the native build system.
 
 The Command Line Tools are enough; only the Xcode example needs Xcode.
-CI's `command-line-tools` job builds, tests and bundles with the tools
+CI's `selftest` jobs build and bundle SelfTest (on main also the other examples), and `unit` tests on main, with the tools
 alone (`DEVELOPER_DIR=/Library/Developer/CommandLineTools`), so keep
 everything building that way. SwiftUI's macros need a plugin only Xcode
 ships, so the library and the examples use none:
@@ -139,6 +139,14 @@ seen. CI runs it on every pull request. Add a check in
   it.
 - `SELFTEST_JSON=<path>` writes every result, each group's time and the
   skip counts as JSON.
+- CI runs the groups a change can affect (`Scripts/select-tests.py`, with
+  the mapping in `Scripts/test-impact.json`; `--explain <file>` says what
+  a file selects) and splits them between runners as `SELFTEST_ONLY`
+  lists. A new group needs an entry in `test-impact.json`, which CI
+  checks.
+- A check that needs its window on screen asks `SelfTest.isOnScreen(_:)`,
+  which brings the window forward and waits for it once before the check
+  skips.
 
 ## Measure idle footprint
 
