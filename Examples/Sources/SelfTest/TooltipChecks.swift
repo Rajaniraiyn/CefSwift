@@ -80,7 +80,7 @@ extension SelfTest {
         }
         _ = try? await page.evaluateJavaScript(tooltipPage)
         let location = native.convert(CGPoint(x: native.bounds.midX, y: native.bounds.midY), to: nil)
-        for step in 0..<4 where page.tooltip == nil {
+        for step in 0..<2 where page.tooltip == nil {
             if let event = NSEvent.mouseEvent(
                 with: .mouseMoved, location: CGPoint(x: location.x + CGFloat(step), y: location.y), modifierFlags: [],
                 timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: host.windowNumber, context: nil,
