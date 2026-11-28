@@ -704,17 +704,21 @@ def median_sample(main, count=3, interval=2):
 
 
 def measure_cpu(main, window):
+    """(percent of one core, [{pid, kind, cpu_percent}]) over `window` seconds."""
     processes = browser_processes(main)
     before = {pid: cpu_seconds(pid) for pid in processes}
     time.sleep(window)
     after_processes = browser_processes(main)
-    used = 0.0
-    for pid in after_processes:
+    used, by_process = 0.0, []
+    for pid, args in after_processes.items():
         now = cpu_seconds(pid)
         if now is None:
             continue
-        used += now - (before.get(pid) or 0.0)
-    return used / window * 100
+        seconds = now - (before.get(pid) or 0.0)
+        used += seconds
+        by_process.append({"pid": pid, "kind": process_kind(args), "cpu_percent": round(seconds / window * 100, 3)})
+    by_process.sort(key=lambda entry: -entry["cpu_percent"])
+    return used / window * 100, by_process
 
 
 def measure_tabs(browser, beacons, port, profile, count, options):
@@ -731,7 +735,7 @@ def measure_tabs(browser, beacons, port, profile, count, options):
         result["load_seconds"] = (max(entry["t"] for entry in loads) / 1000 - started) if loads else None
         time.sleep(options.settle)
         result["idle"] = median_sample(main)
-        result["cpu_percent"] = measure_cpu(main, options.cpu_window)
+        result["cpu_percent"], result["cpu_processes"] = measure_cpu(main, options.cpu_window)
         result["load_average_after_cpu"] = round(os.getloadavg()[0], 2)
         if discardable:
             result["discarded"] = browser.discard_background_tabs(main, profile)
@@ -816,7 +820,7 @@ def summarize(results):
 
 
 def per_process(results, count=16):
-    """Median footprint per kind of process, with `count` tabs."""
+    """Median footprint (and CPU) per kind of process, with `count` tabs."""
     lines = []
     for name, result in results["browsers"].items():
         runs = [run for run in result.get("tabs", {}).get(str(count), []) if run["loaded"] == count]
@@ -835,6 +839,17 @@ def per_process(results, count=16):
                  for kind, values in sorted(kinds.items(), key=lambda item: -statistics.median(
                      t for t, _ in item[1]))]
         lines.append(f"- {name}: " + ", ".join(parts))
+        cpu = {}
+        for run in runs:
+            seen = {}
+            for process in run.get("cpu_processes", []):
+                seen[process["kind"]] = seen.get(process["kind"], 0) + process["cpu_percent"]
+            for kind, percent in seen.items():
+                cpu.setdefault(kind, []).append(percent)
+        if cpu:
+            lines.append(f"  - CPU: " + ", ".join(
+                f"{kind} {statistics.median(values):.2f} %"
+                for kind, values in sorted(cpu.items(), key=lambda item: -statistics.median(item[1]))))
     return "\n".join(lines)
 
 
