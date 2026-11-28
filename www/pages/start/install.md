@@ -30,6 +30,22 @@ struct MyApp: CefSwiftApp {
 Gallery: [`ObservableStateDemo`](https://github.com/Rajaniraiyn/CefSwift/blob/main/Examples/Sources/Gallery/Demos/ObservableStateDemo.swift). The smallest complete app is the
 [Minimal example](https://github.com/Rajaniraiyn/CefSwift/tree/main/Examples/Sources/Minimal).
 
+## From a template
+
+A new app, from nothing, in two commands: the first creates the package
+(`--template app` for an app shell of web pages, `minimal` for one web
+view, `--xcode` for an Xcode project too), the second builds and opens it.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Rajaniraiyn/CefSwift/main/Scripts/new-app.sh \
+    | sh -s -- MyBrowser --template browser
+cd MyBrowser && swift package --allow-writing-to-package-directory --allow-network-connections all \
+    cef bundle --product MyBrowser --open
+```
+
+In a package that already depends on CefSwift, `swift package cef new <Name>`
+does the same ([Starting from a template](https://github.com/Rajaniraiyn/CefSwift/blob/main/docs/bundling.md#starting-from-a-template)).
+
 ## With SwiftPM
 
 The first two tracks. Only the Command Line Tools are needed.
