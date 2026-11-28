@@ -42,7 +42,8 @@ enum CefPageGraph {
             // The browser process has one graph for every profile, so the
             // default profile's host serves them all.
             let reply = try await CefProfile.default.serviceHosts.call(
-                Self.module, "(s, a) => s.describe(a.token)", ["token": .string(token)], timeout: .seconds(10))
+                Self.module, "(s, a) => s.describe(a.token)", ["token": .string(token)], as: CefJSON.self,
+                timeout: .seconds(10), keepsHostFor: CefTabDiscarder.hostIdle)
             return Self.blockers(fromDescription: reply)
         } catch {
             return [.unknown("chrome://discards graph: \(error)")]
