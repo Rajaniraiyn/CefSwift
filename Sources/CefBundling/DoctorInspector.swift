@@ -68,6 +68,17 @@ enum DoctorInspector {
                 ? library.appendingPathComponent(library.deletingPathExtension().lastPathComponent).resolvingSymlinksInPath()
                 : library
         }
+        // The native build system's Bundle.module ends in this message; the
+        // Swift Build system's looks in Contents/Resources and says
+        // "unable to find bundle named".
+        if !resourceBundles.isEmpty {
+            let marker = Data("could not load resource bundle: from".utf8)
+            facts.rootBundleAccessors = ([mainExecutable] + appBinaries).compactMap { binary in
+                guard let data = try? Data(contentsOf: binary, options: .alwaysMapped),
+                      data.range(of: marker) != nil else { return nil }
+                return binary.lastPathComponent
+            }
+        }
         facts.linkageProblems = Linkage.problems(
             binaries: [mainExecutable] + helperExecutables + [startupLibrary] + appBinaries,
             executable: mainExecutable, app: app)

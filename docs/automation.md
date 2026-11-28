@@ -112,63 +112,102 @@ description to `.cef/update/`.
 
 ## CI
 
-`.github/workflows/ci.yml` runs on pushes and pull requests to `main`, and
-when dispatched. Its `ci` job, on a `macos-15` runner, does everything
-below; two jobs run beside it:
+`.github/workflows/ci.yml` runs on pull requests and pushes to `main`, and
+when dispatched. A newer push cancels a run still in progress on the same
+pull request, or on `main`, where the latest commit's run covers the ones
+before it. Pull requests merge on their own green run without having to be
+up to date, so the run on `main` is the check after the merge.
 
-- `intel` compiles the package and its tests for x86_64
-  (`swift build --build-tests --arch x86_64`) on the same arm64 runner,
-  and checks that the result is x86_64 for macOS 14. CefKit loads the CEF
-  framework at run time and the plugin builds the helper only when it
-  bundles, so compiling needs no `macosx64` CEF archive.
-- `xcode` runs `Scripts/check-xcode-example.sh`: the Xcode example
-  (`Examples/Xcode`) built with `xcodebuild`, Debug and Release, archived
-  and exported, each build launched with `-smoke YES`, and `cef doctor` on
-  the exported app. Its build phase downloads CEF into
-  `Examples/Xcode/.cef` unless the cache, with the same key as `ci`'s, has
-  the archive. It takes about 2.5 minutes on an M3 and is not a required
-  check: release tags and CEF updates wait for `ci` and `intel` only. It
-  had not run on GitHub when it was added; the runner's Xcode is older
-  than the Xcode 27.2 it was written with.
+A pull request runs what its change can affect; `main` runs everything.
+At most four macOS jobs run at a time.
 
-The `ci` job:
+- `changes` (Ubuntu) runs `Scripts/select-tests.py`:
+  - `--check`: every SelfTest group has an entry in
+    `Scripts/test-impact.json` and every glob there matches a file, so the
+    mapping cannot rot silently.
+  - It selects, from the files changed (on a pull request, against its
+    base; on `main`, since the last commit `main` passed CI at): whether
+    any code changed (`*.md` outside the targets, `docs/`, `www/` and
+    `LICENSE` are documentation), whether the sanitizers are needed, and
+    which SelfTest groups to run. A group runs when a changed file is one
+    of its checks, or a library file that declares a public name its
+    checks (or the SelfTest helpers they call) mention; a file it cannot
+    trace (a core type such as `CefPage`, the C bridge, the helpers, the
+    bundler, the harness, CI) runs every group. The smoke groups in
+    `test-impact.json` always run. `--explain <file>` says what a file
+    selects and why.
+  - It splits the groups between one runner (up to about 3 minutes of
+    groups) or two, longest first, by the group timings of the last run
+    on `main` (`Scripts/selftest-timings.json` until there is one).
+- `unit`, with the runner's Xcode toolchain:
+  1. The update script's self-test.
+  2. The CEF distribution (minimal, arm64), cached extracted; on a miss,
+     the cached archive and `cef download`.
+  3. `Scripts/generate-bindings.py --check --framework …`: the generated
+     bridge must match the headers, and the framework must export every
+     function it binds.
+  4. `swift build --build-tests`, then check that the built code's
+     deployment target is macOS 14.
+  5. `swift test`, with `CEF_FRAMEWORK_PATH` set, so the loader tests run;
+     `swift test --package-path Examples`, the Browser example's unit
+     tests.
+  6. `Scripts/check-doc-samples.py`: every Swift sample in the README and
+     the docs compiles.
+  7. On `main` only: `swift test` with the Command Line Tools, and the
+     package and its tests compiled for x86_64 on the same arm64 runner,
+     checked to be x86_64 for macOS 14. CefKit loads the CEF framework at
+     run time and the plugin builds the helper only when it bundles, so
+     compiling needs no `macosx64` CEF archive.
+- `sanitizers`, when the library or its tests changed: the unit tests
+  under the Thread Sanitizer and the Address Sanitizer, each in a scratch
+  path of its own.
+- `selftest`, one or two jobs, with the Command Line Tools alone
+  (`xcodebuild` must not be reachable): SelfTest built in release and
+  bundled, `cef doctor` on it, and the job's groups run with
+  `SELFTEST_ONLY`, `SELFTEST_ISOLATED=1` (each group in a process of its
+  own), `SELFTEST_STRICT=1` (a skip for a reason of the environment fails)
+  and `SELFTEST_JSON`, with `Examples/.build` moved away, as on another
+  Mac. `SELFTEST_EXPECTED_SKIPS` names the checks a hosted runner cannot
+  run, being a virtual machine: frame rates that follow a display's
+  refresh, and FairPlay playback; those are verified on a Mac only. The
+  `FAIL` and `SKIP` lines go to the run summary; on failure, the log, the
+  results and the crash reports are uploaded as
+  `selftest-diagnostics-<part>`. On `main`, or for a change to those
+  examples, part 1 also bundles Gallery, Minimal and Browser, runs
+  `Gallery -smoke`, which opens each demo in turn, and measures the idle
+  footprint of Minimal and Browser with `Scripts/measure-footprint.py`
+  (bounds about 1.5 times what an Apple M3 measures, so only a gross
+  regression fails). Each job builds for itself: from the cached build
+  that is quicker than handing bundles between jobs.
+- `docs`, for a change of documentation only that touches `README.md` or
+  `docs/`: the Swift samples still compile, from the cached build.
+- `ci` (Ubuntu), the required check: passes when every job above passed,
+  or was skipped as not needed. It runs even when they failed or were
+  cancelled, so it never reports as skipped.
+- `timings` (Ubuntu, `main`): merges the SelfTest jobs' results into the
+  group timings the next runs split by, kept in the Actions cache.
+- `xcode`, on `main` and dispatched runs, after `unit`: runs
+  `Scripts/check-xcode-example.sh`, the Xcode example (`Examples/Xcode`)
+  built with `xcodebuild`, Debug and Release, archived and exported, each
+  build launched with `-smoke YES`, and `cef doctor` on the exported app.
+  It is not a required check: release tags and CEF updates wait for `ci`
+  only.
+- `templates`, on `main` and dispatched runs, after `unit`: generates each
+  `cefswift new` template (`Templates/`) against the checkout, runs the
+  browser template's unit tests, bundles each, runs `cef doctor` and
+  launches it, then builds and launches the browser template's Xcode
+  project. It catches a Browser example change that breaks the browser
+  template, which copies its code. Not a required check.
+- `report` (Ubuntu): when `ci` or `xcode` fails on `main`, the run summary
+  names the commits since `main` was last green; when `ci` fails for a CEF
+  update pull request, a comment on it says so.
 
-1. Print the macOS, Xcode and Swift versions. The `macos-15` label selects
-   an image family that GitHub updates in place, so these can change
-   between runs without a commit.
-2. The update script's self-test.
-3. Download CEF (minimal, arm64), cached by CEF version.
-4. `Scripts/generate-bindings.py --check --framework …`: the generated
-   bridge must match the headers, and the framework must export every
-   function it binds.
-5. `swift build --build-tests`, then check that the built code's
-   deployment target is macOS 14.
-6. `swift test`, with `CEF_FRAMEWORK_PATH` set, so the loader tests run;
-   `swift test --package-path Examples`, the Browser example's unit tests;
-   then the package's tests again with the Thread Sanitizer and with the
-   Address Sanitizer.
-7. `Scripts/check-doc-samples.py`: every Swift sample in the README and
-   the docs compiles.
-8. Build the Examples package in release, then bundle SelfTest and run `cef doctor`
-   on it. The Examples package gets a copy-on-write clone of the
-   downloaded archive instead of downloading it again.
-9. Run SelfTest with `SELFTEST_ISOLATED=1` (each group in a process of its
-   own), `SELFTEST_STRICT=1` (a skip for a reason of the environment
-   fails) and `SELFTEST_JSON`. `SELFTEST_EXPECTED_SKIPS` names the checks a
-   hosted runner cannot run, being a virtual machine: frame rates that
-   follow a display's refresh, and FairPlay playback. Those skips do not
-   fail the run; they are verified on a Mac only. Its `FAIL` and `SKIP` lines and the counts
-   go to the run summary. On failure, the log, the JSON results and the
-   crash reports written during the run are uploaded as the
-   `selftest-diagnostics` artifact.
-10. Bundle the Gallery example and run `Gallery -smoke`, which opens each
-    demo in turn and fails when one does not come up or leaves a page
-    open.
-11. Bundle the Minimal and Browser examples and measure their idle
-    footprint with `Scripts/measure-footprint.py`, written to the run
-    summary. The bounds are wide (about 1.5 times what an Apple M3
-    measures), so only a gross regression fails.
-12. Check that the build left the working tree clean.
+Builds are incremental. `.build`, `Examples/.build` and the sanitizers'
+scratch paths are cached per toolchain, saved from `main` and restored on
+every branch (the newest entry for that toolchain), and
+`Scripts/restore-mtimes.py` sets each file to its last commit's time, so
+only the files that changed since the cached build recompile. Every job
+that builds checks that the build left the working tree clean.
 
 What CI verifies, and what it does not:
 
@@ -177,13 +216,15 @@ What CI verifies, and what it does not:
   on macOS 14, since GitHub no longer offers a macOS 14 runner: CefKit's
   macOS 14 executor path is compiled but not exercised, and the unit
   tests and SelfTest run on macOS 15 only.
-- Everything compiles for Intel, and nothing runs there. Running on Intel
+- Everything compiles for Intel, on `main`, and nothing runs there. Running on Intel
   needs an Intel runner (`macos-15-intel`) and a SelfTest run there, on a
   schedule rather than per pull request, given what those runners cost.
   An arm64 runner can bundle for Intel (`cef bundle --architectures
   x86_64`) but not run the result.
-- One toolchain: whichever Xcode the runner image selects. CI does not
-  build with the oldest Swift 6 toolchain the package claims.
+- The toolchains the runner image has: its selected Xcode and its Command
+  Line Tools (the same Swift release on hosted runners), and its newest
+  Xcode for `xcode`. CI does not build with the oldest Swift 6 toolchain
+  the package claims.
 
 ## Releases
 
@@ -193,7 +234,8 @@ are no assets to build.
 
 The release is made only for a commit CI passed: before it creates the
 release, the workflow reads the tagged commit's check runs and requires
-the latest `ci` and `intel` runs to have succeeded, waiting up
-to 75 minutes for runs still in progress. A commit pushed to `main` has
-those runs. For another commit, run CI on the tag first
+the latest `ci` run to have succeeded (on `main` it includes the Intel
+build), waiting up to 75 minutes for runs still in progress. A commit
+pushed to `main` has that run unless a newer push cancelled it. For
+another commit, run CI on the tag first
 (`gh workflow run ci.yml --ref v0.1.0`), then re-run the release workflow.
