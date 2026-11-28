@@ -323,6 +323,7 @@ jobs:
   # builds for itself: from the cached build that is quicker than handing
   # bundles between jobs.
   selftest:
+    name: selftest (part ${{ matrix.index }})
     needs: changes
     if: needs.changes.outputs.code == 'true' && needs.changes.outputs.shards != '[]'
     runs-on: macos-15

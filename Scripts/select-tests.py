@@ -83,8 +83,9 @@ TIMINGS = ROOT / "Scripts" / "selftest-timings.json"
 ONE_RUNNER_SECONDS = 180
 # What a group costs beyond its own time (a process and Chromium start).
 GROUP_OVERHEAD_SECONDS = 1.0
-# Gallery smoke test and footprint, on shard 1.
-APPS_SECONDS = 100
+# Bundling Gallery, Minimal and Browser, the Gallery smoke test and the
+# footprint, on shard 1 (69 + 28 + 62 s on main, November 2026).
+APPS_SECONDS = 160
 DEFAULT_GROUP_SECONDS = 3.0
 
 DECLARATION = re.compile(
