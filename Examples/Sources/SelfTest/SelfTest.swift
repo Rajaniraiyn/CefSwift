@@ -194,6 +194,7 @@ enum SelfTest {
         ("serviceLifetime", serviceLifetimeChecks),
         ("serviceHosts", serviceHostChecks),
         ("serviceCalls", serviceCallChecks),
+        ("settingsServices", settingsServiceChecks),
         // After the history checks: the pages these visit would crowd the
         // probe out of the most-visited tiles.
         ("nativeUI", nativeUIChecks),

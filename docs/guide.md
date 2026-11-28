@@ -76,6 +76,7 @@ The runtime, page, window and profile APIs are `@MainActor`.
   - [Requests through Chromium's network stack](#requests-through-chromiums-network-stack)
   - [Site settings](#site-settings)
   - [Bookmarks, history and suggestions](#bookmarks-history-and-suggestions)
+  - [Zoom levels, search engines, browsing data and passwords](#zoom-levels-search-engines-browsing-data-and-passwords)
   - [Chromium's tabs: windows, tabs and groups](#chromiums-tabs-windows-tabs-and-groups)
   - [Restoring tabs and sessions](#restoring-tabs-and-sessions)
 - [Extensions](#extensions)
@@ -3340,6 +3341,80 @@ The Browser example uses them for address-field suggestions
 page whose tiles come from `topSites()` and `bookmarks.recent()` through a
 `CefBridge` (`Features/StartPage`). It
 reads history when the menu bar opens, so at launch it starts no host.
+
+### Zoom levels, search engines, browsing data and passwords
+
+CefChromium also reaches what Chromium's settings pages change, for a
+browser's own settings screens:
+
+```swift
+let profile = CefProfile.default
+
+// Sites with a zoom level of their own (chrome://settings/content/zoomLevels)
+for site in try await profile.zoomLevels.sites() { print(site.host, site.percent) }
+try await profile.zoomLevels.remove(host: "example.com")
+
+// Search engines and the default (chrome://settings/searchEngines)
+let engines = try await profile.searchEngines.engines()
+let current = try await profile.searchEngines.defaultEngine()
+
+// "Delete browsing data", no page needed
+try await profile.browsingData.clear([.cookiesAndSiteData, .cache], in: .lastHour)
+
+// The password manager (chrome://password-manager)
+let saved = try await profile.passwords.list()
+try await profile.passwords.add(url: URL(string: "https://example.com")!, username: "me", password: "…")
+```
+
+| API | Chromium's service | Host |
+|---|---|---|
+| `zoomLevels` | The zoom-levels messages of `chrome://settings`' site-settings handler (`fetchZoomLevels`, `removeZoomLevel`) | `chrome://settings` |
+| `searchEngines` | Its search-engines handler (`getCategorizedTemplateUrls`), read only | `chrome://settings` |
+| `browsingData` | Its clear-browsing-data handler (`clearBrowsingData`), Chromium's `BrowsingDataRemover` | `chrome://settings` |
+| `passwords` | `chrome.passwordsPrivate` | `chrome://password-manager` |
+
+These are WebUI message handlers rather than Mojo interfaces: the service
+host defines `cr.webUIResponse` and `cr.webUIListenerCallback`, which the
+handlers call back. Several of them stop the browser process with a
+`CHECK` when given a value they do not know (an unknown content-setting
+type, a deletion preference), so CefChromium sends only values built from
+its own enums or read back from Chromium.
+
+Some calls work only from a page in a window that shows, and are left out:
+
+| Left out | From a hidden service host (CEF 158.0.6) |
+|---|---|
+| Choosing the default search engine (`setDefaultSearchEngine`) | Ended the browser process (a `CHECK`) |
+| Clearing history and the download list through `clearBrowsingData` | Ended the browser process; `profile.history.remove(_:)` removes history |
+| The 15-minute time range (Chromium's iOS one) | Ended the browser process |
+| A password itself (`requestPlaintextPassword`) | Asks the user to authenticate with macOS, and never answered in 120 s |
+| Clearing one site group (`clearSiteGroupDataAndCookies`) | Ended the browser process given an origin instead of Chromium's grouping key |
+| Site permissions through the site-settings handler | Ended the browser process for an unknown type name; `profile.siteSettings` covers them through CEF |
+| Camera and microphone lists (`initializeCaptureDevices`) | Answered with empty lists in an app without camera and microphone access |
+
+All of them work from `chrome://settings` or `chrome://password-manager`
+shown in a Chrome-style window, where the user makes the choice.
+
+None is available in an incognito profile, whose settings Chromium shows
+in its original profile; the methods throw. A zoom level is saved by
+zooming a page on the site (`CefPage.zoomLevel`); the handler can only
+list and remove them. Removing one returns the site's open pages to the
+default zoom, and CefKit reads their `zoomLevel` back. `changes` on
+`zoomLevels`, `searchEngines` and `passwords` reports changes while their
+host runs. Alloy-style pages (`CefWebView`) do not use the password
+manager; Chrome-style pages fill and save with it.
+
+Measured with an AppKit probe on CEF 158.0.6 (M2, macOS 27.2.1, AC power,
+other builds running, 2026-11-29): the settings host's first call took
+1.1 to 2.1 s, starting the host; then warm calls, p50 / p95 of 20:
+
+| Call | p50 | p95 |
+|---|---|---|
+| `zoomLevels.sites()` | 0.5–0.9 ms | 1.4–2.4 ms |
+| `searchEngines.engines()` (5 engines) | 0.9–1.6 ms | 5–15 ms |
+| `passwords.list()` | 0.7–0.8 ms | 1.7–250 ms |
+| `browsingData.clear([.cookiesAndSiteData, .cache], in: .lastHour)` | 7–10 ms (one run each) | |
+| `passwords.add(…)` | 3.6 ms (one run) | |
 
 ### Chromium's tabs: windows, tabs and groups
 
