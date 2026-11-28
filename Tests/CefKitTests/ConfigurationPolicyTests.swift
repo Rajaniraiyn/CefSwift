@@ -10,7 +10,7 @@ import CefBase
     @Test func defaultsWriteNothing() {
         let configuration = CefRuntime.Configuration()
         #expect(configuration.policyPreferences.isEmpty)
-        #expect(configuration.policySwitches == ["disable-chrome-login-prompt"])
+        #expect(configuration.policySwitches == ["disable-stack-profiler", "disable-chrome-login-prompt"])
         #expect(configuration.runsComponentUpdater)
         #expect(CefRuntime.Configuration.chrome.policyPreferences.isEmpty)
     }
@@ -100,7 +100,7 @@ import CefBase
         var configuration = CefRuntime.Configuration()
         configuration.privacy.hyperlinkAuditing = .disabled
         configuration.authenticationPrompt = .chromium
-        #expect(configuration.policySwitches == ["no-pings"])
+        #expect(configuration.policySwitches == ["disable-stack-profiler", "no-pings"])
     }
 
     @Test func embeddedPresetChoosesLeanServices() {
@@ -108,7 +108,9 @@ import CefBase
         #expect(configuration.services.componentUpdates == .disabled)
         #expect(configuration.services.protectedMedia == .disabled)
         #expect(!configuration.runsComponentUpdater)
-        #expect(Set(configuration.policySwitches) == ["disable-component-update", "no-pings", "disable-chrome-login-prompt"])
+        #expect(Set(configuration.policySwitches) == [
+            "disable-stack-profiler", "disable-component-update", "no-pings", "disable-chrome-login-prompt",
+        ])
         #expect(configuration.policyPreferences.isEmpty)
         #expect(configuration.profiles.setPreferences["translate.enabled"] == false)
         #expect(configuration.profiles.setPreferences["net.network_prediction_options"] == 2)

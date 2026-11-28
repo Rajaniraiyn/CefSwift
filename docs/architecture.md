@@ -1364,6 +1364,8 @@ Chromium locks a WebUI renderer to its host, and neither
 | `chrome://omnibox-internals` | `mojom.OmniboxInternalsPageHandler` | `CefAutocomplete` |
 | `chrome://discards` | `discards.mojom.DetailsProvider`, `discards.mojom.GraphDump` | Discarding: Chrome-style tabs, and audio and form input of Alloy-style pages |
 | `chrome://extensions` | `chrome.developerPrivate`, `chrome.management` | `CefExtensions` (not in incognito: Chromium ends the process when an incognito profile opens it) |
+| `chrome://settings` | The WebUI message handlers for site settings (zoom levels), search engines and clearing browsing data, through `chrome.send` and the `cr.webUIResponse` and `cr.webUIListenerCallback` the module defines | `CefZoomLevels`, `CefSearchEngines`, `CefBrowsingData` (not in incognito) |
+| `chrome://password-manager` | `chrome.passwordsPrivate` | `CefPasswords` (not in incognito) |
 
 `chrome://new-tab-page` binds most-visited and the search box's
 `searchbox.mojom.PageHandlerFactory` too, and the search box answers

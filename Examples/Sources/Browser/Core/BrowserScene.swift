@@ -22,6 +22,12 @@ extension CefRuntime.Configuration {
         if let path = UserDefaults.standard.string(forKey: "cacheDirectory") {
             configuration.rootCacheDirectory = URL(fileURLWithPath: path, isDirectory: true)
         }
+        // -processPolicy, for measuring each (Scripts/bench/bench.py).
+        switch UserDefaults.standard.string(forKey: "processPolicy") {
+        case "onDemand": configuration.processPolicy = .onDemand
+        case "minimal": configuration.processPolicy = .minimal
+        default: break
+        }
         return configuration
     }
 }
