@@ -679,6 +679,125 @@ nothing on an idle page, cost more than they saved, or save the same as
 - `--enable-low-end-device-mode`: saves the spare renderer and 3 MB more in
   the GPU process, and lowers rendering quality.
 
+## A CefSwift browser beside other browsers
+
+Measured on 2026-11-29 with
+[`Scripts/bench/bench.py`](../Scripts/bench/bench.py) on an Apple M2
+MacBook Air (Mac14,2) with 8 GB of memory, macOS 27.2.1, on AC power with
+Low Power Mode off, CEF 158.0.6 (Chromium 158.0.8127.89). Every measured
+JSON record is in
+[`Scripts/bench/results/2026-11-29-m2-8gb.json`](../Scripts/bench/results/2026-11-29-m2-8gb.json).
+The Browser example was bundled in release with the Command Line Tools
+27.2 against the macOS 26.5 SDK (those tools have no SwiftUI macro plugin
+for the 27.2 SDK), every locale pack included, signed ad hoc.
+
+**Method.** One browser at a time, each on the same sixteen pages
+(`Scripts/bench/pages.py`): generated documents of about 100 KB that
+build about 2,000 elements, keep about 2 MB of data in the JavaScript
+heap and draw a canvas, then stay idle. Each is on a site of its own
+(`p1.localhost` … `p16.localhost`), so each tab gets a renderer, and the
+script serves them itself, so the network plays no part.
+
+- Every Chromium browser is a new instance (`open -n`) on a temporary
+  profile (`--user-data-dir`, `-cacheDirectory` for the Browser example,
+  `--use-mock-keychain`), so copies the user has open are not touched.
+  Before each run the profile's `Sessions` are removed, so no run
+  restores the one before.
+- A browser's processes are the ones it started and the ones macOS counts
+  it responsible for. Memory is the sum of their physical footprint (what
+  Activity Monitor shows; 1 MiB = 2^20 bytes), read 20 s after every page
+  has loaded, median of three readings. Idle CPU is their user and system
+  time over the next 30 s, in percent of one core.
+- Launch is from `open` to the page's own first contentful paint: "first"
+  on a new empty profile, "relaunch" on one profile after a warm-up. The
+  file cache is warm in both (clearing it needs root).
+- With 10 and 16 tabs, every tab but the front one is then discarded and
+  the footprint read again 20 s later: through `chrome://discards` over
+  the DevTools protocol, for the Browser example too (see below).
+- Chrome and Helium load a background tab opened from the command line
+  only once it is shown, so the script shows each tab once over the
+  DevTools protocol, then the first again. A run in which not every page
+  loaded is kept apart and run again; those runs are left out of the
+  medians (Chrome: 5, Helium: 6, the Browser example: none).
+- Each figure is the median of three runs (five for launch), with the
+  range. The machine was shared with other work for part of the session;
+  the Browser example and Chrome were measured again once it was quiet
+  (one-minute load average 1.4 to 3.3 at the start of every run), and those are
+  the figures given; Helium and the process-policy runs were measured
+  while it was quiet too.
+
+| | CefSwift Browser example | Chrome for Testing 158.0.8127.88 | Helium 0.22.5.1 |
+|---|---|---|---|
+| App size (`du`) | 356 MiB | 377 MiB (Google Chrome 158.0.8127.89, universal: 754 MiB) | 354 MiB |
+| First launch to first paint | 604 ms (513–645) | 568 ms (558–592) | 590 ms (570–612) |
+| Relaunch to first paint | 595 ms (511–628) | 560 ms (541–566) | 588 ms (572–626) |
+| 1 tab | 292 MiB, 9 processes | 282 MiB, 12 processes | 374 MiB, 10 processes |
+| 10 tabs | 843 MiB (817–845), 18 processes | 864 MiB (863–864), 29 processes | 856 MiB (832–903), 19 processes |
+| 10 tabs, background tabs discarded | 355 MiB (352–359) | 736 MiB (736–737) | 443 MiB (440–518) |
+| 16 tabs | 1,076 MiB (1,069–1,076), 24 processes | 992 MiB (989–1,081), 37 processes | 1,081 MiB (1,037–1,124), 25 processes |
+| 16 tabs, background tabs discarded | 371 MiB (371–375) | 862 MiB (842–919) | 467 MiB |
+| Idle CPU, 16 tabs | 5.4 % (5.3–5.7) | 1.2 % (1.2–1.3) | 2.2 % (1.9–2.5) |
+
+Median footprint by process with 16 tabs, in MiB:
+
+| | Renderers | GPU process | Browser process | Network and storage |
+|---|---|---|---|---|
+| CefSwift Browser example | 602 (19) | 297 | 165 | 21 |
+| Chrome for Testing | 731 (30) | 98 | 151 | 27 |
+| Helium | 614 (18) | 278 | 172 | 21 |
+
+**Not measured.** Safari has no separate profile: launched on this
+account it restores the user's pinned tabs and tab groups, and in two
+tries none of the test pages reached the local server within 120 s, so
+it is left out; measuring it cleanly needs a macOS user account of its
+own. Arc on an empty profile showed no page within 120 s (it asks to sign
+in first) and its own profile is the user's. Dia is not installed.
+Google Chrome itself was not run, because its first launch installs
+Google's updater as a launch agent; Chrome for Testing is the same
+Chromium version without it.
+
+**Where the Browser example loses.**
+
+- *Idle CPU with many tabs*: 5.4 % of a core with 16 tabs, against 1.2 %
+  for Chrome and 2.2 % for Helium. With one tab it is 1.6 %.
+- *Its GPU process grows with tabs*: 112 MiB with 1 tab, 290 MiB with 10,
+  297 MiB with 16, against Chrome's 60, 177 and 98. Discarding the
+  background tabs brings it back to about 117 MiB, so the memory belongs
+  to the background tabs. Helium shows the same growth (155, 270, 278).
+- *16 tabs*: 1,076 MiB against Chrome's 992 MiB, though with 13 fewer
+  processes. With 10 tabs it is 21 MiB below Chrome.
+- *Discarding through CefKit does not reach these tabs.* In a
+  `CefChromeWindow`, CefKit reports a background tab's `lifecycle` as
+  `.passive` or `.active`, and `CefPage.discard()` refuses it with
+  `.blocked([.visible])`, though Chromium lists the same tab as hidden and
+  discards it through `chrome://discards`. The Browser example's Memory
+  Saver (`Features/TabDiscarding`) acts only on `.hidden` tabs, so in this
+  build it never puts a background tab to sleep. The discarded figures
+  above come from Chromium's own discarding; SelfTest's discard checks
+  cover `CefWindow` only.
+- *Launch*: 595 ms to first paint on relaunch against Chrome's 560 ms;
+  within the spread of Helium's.
+
+**Where it wins.** With its background tabs discarded it keeps 355 MiB
+at 10 tabs and 371 MiB at 16, against Chrome's 736 and 862 MiB (Chrome
+discarded the same tabs but kept most of their memory 20 s later) and
+Helium's 443 and 467 MiB. It runs fewer processes than Chrome at every
+tab count, and its app is the smallest of the three Chromium apps by a
+few MiB.
+
+**Process policy**, the Browser example with 1 and 10 tabs (relaunch,
+median of three):
+
+| `processPolicy` | Processes, 1 tab | 1 tab | 10 tabs | 10, discarded |
+|---|---|---|---|---|
+| `.automatic` (the `.chrome` preset) | 9 | 292 MiB | 843 MiB | 355 MiB |
+| `.onDemand` | 8 | 281 MiB | 805 MiB | 339 MiB |
+| `.minimal` | 7 | 272 MiB | 798 MiB | 332 MiB |
+
+The spare renderer `.automatic` keeps is 11 MiB here, and `.minimal`'s
+network service in the app's process another 9 MiB. Launch time did not
+change measurably (relaunch 609 and 582 ms, against 595 ms).
+
 ## Locale packs, SwiftShader and component updates
 
 Measured on 2026-11-13 with CEF 156.0.28 arm64 on an M3, macOS 27.2.

@@ -102,6 +102,7 @@ The runtime, page, window and profile APIs are `@MainActor`.
   - [What every bundle does](#what-every-bundle-does)
   - [What the presets turn off](#what-the-presets-turn-off)
   - [Process policy](#process-policy)
+  - [Tuning a browser](#tuning-a-browser)
 - [Known limits](#known-limits)
 
 ## Starting Chromium
@@ -4287,6 +4288,31 @@ The GPU process stays a process of its own in every policy, so that a GPU
 driver crash cannot end the app. The
 [design notes](design-notes.md#memory-settings-measured-and-not-used) list
 the switches measured and not used.
+
+### Tuning a browser
+
+A browser's footprint is its tabs: each site gets a renderer, and a tab
+in the background keeps its memory until it is discarded.
+[Design notes](design-notes.md#a-cefswift-browser-beside-other-browsers)
+measure the Browser example beside Chrome and Helium on an 8 GB M2; there:
+
+- **Discard background tabs.** It is the one setting that changes the
+  figure by more than a few percent: with 10 tabs, 843 MiB becomes
+  355 MiB once the 9 background tabs are discarded, and with 16 tabs,
+  1,076 MiB becomes 371 MiB, about 47 MiB a tab, a quarter of it in the GPU
+  process. Discard after a while hidden and when macOS reports memory
+  pressure, as the Browser example's Memory Saver does
+  ([Discarding pages](#discarding-pages)). In Chromium's tabbed windows
+  (`CefChromeWindow`) CefKit currently reports background tabs as visible
+  and `discard()` refuses them with `.visible`, so such a policy does not
+  act on them yet; Chromium's own discarding does.
+- **`processPolicy`** saves a process or two, not tabs:
+  `.onDemand` 11 MiB and one process with 1 tab, 38 MiB with 10;
+  `.minimal` 20 MiB and two processes with 1 tab, 45 MiB with 10
+  ([Process policy](#process-policy) lists what each costs). Launch time
+  did not change measurably.
+- **Idle CPU** grows with tabs: 1.6 % of one core with 1 tab, 5.4 % with
+  16, against 1.2 % for Chrome with 16 (not measured after discarding).
 
 ## Known limits
 

@@ -269,6 +269,7 @@ Examples/dist/Browser.app/Contents/MacOS/Browser -private YES -addressBarText sw
 | `-showTaskManager YES` | Opens the Task Manager window. |
 | `-showPageInfo YES` | Opens the page info of the first secure page shown. |
 | `-cacheDirectory <path>` | Keeps Chromium's data there instead of in Application Support. |
+| `-processPolicy onDemand\|minimal` | Chooses a `CefRuntime.ProcessPolicy` instead of the `.chrome` preset's `.automatic`. |
 
 Minimal and Browser also take `-benchmark YES`: the app prints
 `cefswift-benchmark loaded <seconds since 1970>` when its first page
@@ -280,6 +281,13 @@ measure launch time, process count and memory:
 Scripts/measure-footprint.py Examples/dist/Minimal.app
 Scripts/measure-footprint.py Examples/dist/Browser.app -- --js-flags=--lite-mode
 ```
+
+The Browser also reads commands on standard input: `use` types in the
+address field, bookmarks the page and opens the menu bar
+(`Scripts/measure-services.py`), and `discard` calls `discard()` on every
+tab but the one in front of each window and prints `cefswift-benchmark
+discarded <count> of <background tabs>` with the tabs' lifecycles and
+each refusal ([`Scripts/bench/bench.py`](../Scripts/bench/bench.py)).
 
 Cocoa reads a value that starts with `(` as a list, so prefix such a script
 with `void `.
