@@ -194,6 +194,14 @@ the machine's load. CI's Footprint step measures
 both examples on its virtual machine, writes the numbers to the run
 summary, and fails only above wide bounds that a gross regression crosses.
 
+To compare the Browser example with other browsers (launch to first
+paint, memory with 1, 10 and 16 tabs and after discarding, idle CPU,
+size), run `Scripts/bench/bench.py --cefswift Examples/dist/Browser.app
+--chrome <Chrome or Chrome for Testing.app> --json results.json` on a
+quiet Mac; its documentation describes the method, and the design notes'
+[A CefSwift browser beside other browsers](docs/design-notes.md#a-cefswift-browser-beside-other-browsers)
+the last results.
+
 ## Measure threads, lifecycle and frames
 
 `SelfTest -benchmark <name>` runs one measurement instead of the checks

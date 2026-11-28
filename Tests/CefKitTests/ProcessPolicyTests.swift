@@ -12,6 +12,7 @@ import Testing
     @Test func standardAddsNothing() {
         var configuration = CefRuntime.Configuration()
         configuration.services.systemNotifications = .automatic
+        configuration.savedFrames = .automatic
         configuration.enabledFeatures = ["A"]
         configuration.disabledFeatures = ["B"]
         #expect(configuration.chromiumFeatures.enabled == ["A"])
@@ -21,6 +22,7 @@ import Testing
     @Test func policiesAddTheirFeatures() {
         var configuration = CefRuntime.Configuration()
         configuration.services.systemNotifications = .automatic
+        configuration.savedFrames = .automatic
         configuration.processPolicy = .onDemand
         #expect(configuration.chromiumFeatures.enabled.isEmpty)
         #expect(configuration.chromiumFeatures.disabled == ["SpareRendererForSitePerProcess"])
@@ -52,7 +54,23 @@ import Testing
         configuration.processPolicy = .minimal
         configuration.enabledFeatures = ["SpareRendererForSitePerProcess"]
         configuration.disabledFeatures = ["NetworkServiceInProcess2"]
+        configuration.savedFrames = .automatic
         #expect(configuration.chromiumFeatures.enabled == ["SpareRendererForSitePerProcess"])
         #expect(configuration.chromiumFeatures.disabled == ["NetworkServiceInProcess2", "SystemNotifications"])
+    }
+
+    /// Every preset keeps at most 5 frames of hidden pages, as Chrome ends
+    /// up doing; `.automatic` leaves Chromium's scaling limit of 10 on.
+    @Test func savedFramesAreLimitedInEveryPreset() {
+        for configuration in [CefRuntime.Configuration(), .embedded, .chrome] {
+            #expect(configuration.savedFrames == .limited)
+            #expect(configuration.chromiumFeatures.disabled.contains("ScalableFrameEviction"))
+        }
+        var automatic = CefRuntime.Configuration()
+        automatic.savedFrames = .automatic
+        #expect(!automatic.chromiumFeatures.disabled.contains("ScalableFrameEviction"))
+        var enabled = CefRuntime.Configuration()
+        enabled.enabledFeatures = ["ScalableFrameEviction"]
+        #expect(!enabled.chromiumFeatures.disabled.contains("ScalableFrameEviction"))
     }
 }

@@ -175,6 +175,7 @@ public final class CefRuntime {
         self.locale = locale ?? "en-US"
         self.configuration = configuration
         messagePump = pump
+        pump.idleInterval = energyPolicy.idleMessageLoopInterval.map(Self.seconds)
         pump.start()
     }
 
@@ -627,7 +628,14 @@ public final class CefRuntime {
     /// ```
     public var energyPolicy: CefRuntime.EnergyPolicy {
         get { lifecycleCoordinator.energyPolicy }
-        set { lifecycleCoordinator.energyPolicy = newValue }
+        set {
+            lifecycleCoordinator.energyPolicy = newValue
+            messagePump?.idleInterval = newValue.idleMessageLoopInterval.map(Self.seconds)
+        }
+    }
+
+    private static func seconds(_ duration: Duration) -> TimeInterval {
+        Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18
     }
 
     /// Low Power Mode and the thermal state as the energy policy should see
