@@ -16,8 +16,8 @@ struct ResponseRewritingDemo: Demo {
 }
 
 private struct ResponseRewritingView: View {
-    @State private var rewrites = true
-    @State private var page = ResponseRewritingView.makePage(rewrites: true)
+    @ViewState private var rewrites = true
+    @ViewState private var page = ResponseRewritingView.makePage(rewrites: true)
 
     var body: some View {
         CefWebView(page)
