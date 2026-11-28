@@ -12,6 +12,8 @@ import Foundation
 // - `SELFTEST_ISOLATED=1` runs each group in a process of its own, with its
 //   own cache directory, and kills one that outlives its deadline.
 // - `SELFTEST_JSON=<path>` writes every result as JSON.
+// - `SELFTEST_SHARD=<index>/<count>` runs one part of the groups, split by
+//   duration (`SelfTest.Shard`), for runners that run the parts side by side.
 
 /// Every line the checks print passes through here, so that results
 /// printed directly, such as SKIP lines and a child process's lines, are
@@ -234,11 +236,71 @@ extension SelfTest {
         print("SKIP [\(category.rawValue)] \(name) — \(reason)")
     }
 
-    /// The groups `SELFTEST_ONLY` names, or all of them.
+    /// The groups `SELFTEST_ONLY` names, or all of them, less those of
+    /// other shards (`SELFTEST_SHARD`).
     static var selectedGroups: [(name: String, run: @MainActor () async -> Void)] {
-        let only = ProcessInfo.processInfo.environment["SELFTEST_ONLY"]
-            .map { Set($0.split(separator: ",").map(String.init)) }
-        return checkGroups.filter { only?.contains($0.name) ?? true }
+        let environment = ProcessInfo.processInfo.environment
+        let only = environment["SELFTEST_ONLY"].map { Set($0.split(separator: ",").map(String.init)) }
+        let groups = checkGroups.filter { only?.contains($0.name) ?? true }
+        guard let spec = environment["SELFTEST_SHARD"] else { return groups }
+        let offsets = (environment["SELFTEST_SHARD_OFFSETS"] ?? "").split(separator: ",").compactMap { Double($0) }
+        guard let shard = Shard(spec, offsets: offsets) else {
+            Swift.print("FAIL shard: SELFTEST_SHARD=\(spec) is not <index>/<count>, such as 1/2")
+            exit(2)
+        }
+        let mine = shard.groups(of: groups.map(\.name))
+        return groups.filter { mine.contains($0.name) }
+    }
+
+    /// `SELFTEST_SHARD=<index>/<count>`: one of `count` parts of the
+    /// groups, for CI runners that run the parts side by side. Groups go
+    /// to parts by their usual duration (`Shard.seconds`), longest first,
+    /// each to the part with the least so far, so that every part takes
+    /// about as long; a group not listed counts as `defaultSeconds`. Every
+    /// shard computes the same split. `SELFTEST_SHARD_OFFSETS=<s>,<s>…`
+    /// gives the seconds a part's runner spends on other work, such as a
+    /// smoke test after SelfTest, so that part gets fewer groups.
+    struct Shard {
+        var index: Int
+        var count: Int
+        var offsets: [Double]
+
+        init?(_ spec: String, offsets: [Double] = []) {
+            let parts = spec.split(separator: "/")
+            guard parts.count == 2, let index = Int(parts[0]), let count = Int(parts[1]),
+                  count >= 1, (1...count).contains(index) else { return nil }
+            self.index = index
+            self.count = count
+            self.offsets = offsets
+        }
+
+        func groups(of names: [String]) -> Set<String> {
+            var load = (0..<count).map { $0 < offsets.count ? offsets[$0] : 0 }
+            var mine = Set<String>()
+            let longestFirst = names.enumerated().sorted {
+                let (a, b) = (Self.seconds[$0.element] ?? Self.defaultSeconds, Self.seconds[$1.element] ?? Self.defaultSeconds)
+                return a != b ? a > b : $0.offset < $1.offset
+            }
+            for (_, name) in longestFirst {
+                let part = load.indices.min { load[$0] != load[$1] ? load[$0] < load[$1] : $0 < $1 }!
+                load[part] += Self.seconds[name] ?? Self.defaultSeconds
+                if part == index - 1 { mine.insert(name) }
+            }
+            return mine
+        }
+
+        /// Seconds each group takes in its own process on a hosted
+        /// macos-15 runner (CI run of November 2026). Only the balance
+        /// depends on these.
+        static let seconds: [String: Double] = [
+            "contextMenu": 77, "lifecycle": 56, "animation": 49, "extensions": 46, "tooltips": 36,
+            "surfaces": 26, "systemEngine": 26, "processes": 25, "session": 24, "systemPrompts": 17,
+            "serviceHosts": 16, "compositor": 16, "loading": 15, "discard": 13, "profileStorage": 11,
+            "serviceCalls": 11, "behavior": 10, "visibility": 10, "tabs": 9, "background": 8,
+            "tabHosting": 7, "operations": 7, "passkeys": 6, "nativeUI": 6, "accessibility": 6,
+            "popups": 6, "chromeWindowSurfaces": 6, "frames": 5,
+        ]
+        static let defaultSeconds: Double = 3
     }
 
     /// Runs one group; when it outlives its deadline, fails it and returns
@@ -306,6 +368,7 @@ extension SelfTest {
             environment["SELFTEST_ISOLATED"] = nil
             environment["SELFTEST_JSON"] = nil
             environment["SELFTEST_STRICT"] = nil
+            environment["SELFTEST_SHARD"] = nil
             environment["SELFTEST_ONLY"] = group.name
             environment["SELFTEST_ISOLATED_CHILD"] = "1"
             let child = Process()

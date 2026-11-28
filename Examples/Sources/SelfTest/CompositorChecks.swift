@@ -22,8 +22,8 @@ extension SelfTest {
             return
         }
         defer { stage.close() }
-        guard stage.window.occlusionState.contains(.visible) else {
-            skip("compositor", because: "the test window is not visible (screen locked or asleep?)", .environment)
+        guard await isOnScreen(stage.window) else {
+            skip("compositor", because: notOnScreen, .environment)
             return
         }
         let animated = await stage.animate(for: .seconds(2), resizing: false)
