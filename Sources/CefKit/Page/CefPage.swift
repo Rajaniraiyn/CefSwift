@@ -283,6 +283,17 @@ public final class CefPage: Identifiable {
     /// a `CefWebView` leaves the hierarchy, is kept here until a host shows
     /// it again or the page closes.
     @ObservationIgnored var parkedNativeView: NSView?
+
+    /// Lets go of the parked native view. Releasing the last reference to
+    /// a windowed page's view can close the Chromium page at once, which
+    /// calls back into ``handleClosed()``, and that lets go of the view as
+    /// well: the property is cleared before the view goes, so the two never
+    /// overlap (an exclusivity violation).
+    func releaseParkedNativeView() {
+        let parked = parkedNativeView
+        parkedNativeView = nil
+        withExtendedLifetime(parked) {}
+    }
     /// Whether the Chromium page is closing: its view must then go, for
     /// the close to finish, and is not kept.
     @ObservationIgnored var isChromiumBrowserClosing = false
@@ -552,7 +563,7 @@ public final class CefPage: Identifiable {
         loads.pageWillClose()
         if raw != nil {
             isChromiumBrowserClosing = true
-            parkedNativeView = nil
+            releaseParkedNativeView()
         }
         guard raw != nil else {
             // Not created yet, or Chromium is still creating it: it closes

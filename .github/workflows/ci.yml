@@ -1,31 +1,37 @@
-# Builds, tests, audits the C bridge, bundles SelfTest and runs it against the
-# real Chromium, then opens every demo of the Gallery example. Also the gate for the auto-merged CEF update pull requests,
-# which start it with workflow_dispatch (docs/automation.md).
+# Builds, tests, audits the C bridge, bundles SelfTest with the Command Line
+# Tools and runs the SelfTest groups a change can affect against the real
+# Chromium; on main, every group, the Gallery smoke test, the footprint,
+# Intel and the Xcode example. Also the gate for the auto-merged CEF update
+# pull requests, which start it with workflow_dispatch (docs/automation.md#ci).
 #
-# Cost notes (keep this cheap):
-#   - One full macos-15 (arm64) job, `ci`. The label selects the macOS 15
-#     image family; GitHub updates that image (Xcode, tools) in place every
-#     week or two, so a run can change without a commit here. The
-#     "Toolchain" step prints what each run used.
-#   - One short job beside it, in parallel and without CEF: `intel`
-#     compiles everything for x86_64 on the same arm64 runner.
-#   - One more in parallel, `command-line-tools`: the package built and
-#     tested, the examples built and Minimal bundled with the Command Line
-#     Tools alone (DEVELOPER_DIR), so nothing comes to need Xcode.
-#   - One more in parallel, `xcode`: the Xcode example built, archived and
-#     run by xcodebuild (about 2.5 minutes on an M3; more on a runner). It
-#     is not a required check, so it never holds up a CEF update.
-#   - One more, `templates`: each `cefswift new` template generated, bundled
-#     and launched, and the browser one's Xcode project built. Not required
-#     either.
-#   - Only the minimal arm64 CEF flavor is downloaded, and `.cef/downloads`
-#     (~135 MB) is cached keyed on the pinned CEF version.
+#   changes ─┬─ unit ───────────────┬─ ci (the required check)
+#            ├─ sanitizers ─────────┤
+#            ├─ selftest (1 or 2) ──┤
+#            └─ docs (docs only) ───┘
+#   main also: xcode after unit; timings after selftest; report on failure
+#
+#   - `changes` (Scripts/select-tests.py) decides what a change needs: no
+#     macOS job for documentation; for code, the SelfTest groups whose
+#     checks reach the changed files, plus a smoke set, split between one
+#     or two runners by the last main run's group timings. Main runs
+#     everything. At most four macOS jobs run at a time.
+#   - Builds are incremental: `.build` directories are cached from main
+#     (saved there, restored everywhere), and Scripts/restore-mtimes.py
+#     gives each file its last commit's time, so only files changed since
+#     the cached build recompile. The CEF distribution is cached extracted,
+#     so a hit downloads and unpacks nothing.
+#   - Pull requests merge without being up to date, so the run on main is
+#     the check after the merge; a failure there names the commits since
+#     main was last green.
+#   - The macos-15 label selects an image family that GitHub updates in
+#     place; each job's "Toolchain" step prints what it used, and the
+#     toolchain is part of every build cache's key.
 #
 # What this verifies, and what it does not (docs/automation.md#ci):
 #   - Everything compiles against the macOS 14 deployment target that
 #     Package.swift declares. Nothing runs on macOS 14: GitHub no longer
 #     offers a macOS 14 runner. Tests and SelfTest run on macOS 15.
-#   - Everything compiles for Intel; nothing runs on Intel.
+#   - Everything compiles for Intel (on main); nothing runs on Intel.
 name: CI
 
 on:
@@ -33,29 +39,110 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  merge_group:
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# A newer push supersedes a run in progress: on a pull request, and on
+# main, where the latest commit's run covers the commits before it.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+env:
+  CLT: /Library/Developer/CommandLineTools
+  # Build caches are saved from main only, so pull requests restore main's.
+  SAVE_CACHES: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+
 jobs:
-  ci:
-    # Keep the job name "ci": it is the required status check that gates the
-    # auto-merged CEF update pull requests.
-    runs-on: macos-15
-    timeout-minutes: 60
+  # What the change needs. On a pull request, its files against its base;
+  # on main, everything if any code changed since main was last green (so a
+  # run that cancelled an older one still tests that one's changes). Other
+  # events test everything.
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      code: ${{ steps.select.outputs.code }}
+      samples: ${{ steps.select.outputs.samples }}
+      sanitize: ${{ steps.select.outputs.sanitize }}
+      apps: ${{ steps.select.outputs.apps }}
+      shards: ${{ steps.select.outputs.shards }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Every group mapped, every glob matching a file (Scripts/test-impact.json).
+      - name: Test impact mapping is complete
+        run: Scripts/select-tests.py --check
+
+      - name: Last main run's SelfTest timings
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/selftest-timings.json
+          key: selftest-timings-${{ github.run_id }}
+          restore-keys: selftest-timings-
+
+      - name: Select
+        id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          TIMINGS: ${{ runner.temp }}/selftest-timings.json
+        run: |
+          base=""
+          case "$EVENT" in
+            pull_request) base="$(git rev-parse HEAD^1)" ;;
+            push) base="$(gh api "repos/$GH_REPO/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1" \
+                    --jq '.workflow_runs[0].head_sha // empty' || true)" ;;
+          esac
+          if [ -n "$base" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then
+            Scripts/select-tests.py --base "$base" --timings "$TIMINGS" > "$RUNNER_TEMP/selection.json"
+            # Main runs everything whenever code changed.
+            if [ "$EVENT" = push ] && jq -e .code "$RUNNER_TEMP/selection.json" > /dev/null; then
+              Scripts/select-tests.py --all --timings "$TIMINGS" > "$RUNNER_TEMP/selection.json"
+            fi
+          else
+            Scripts/select-tests.py --all --timings "$TIMINGS" > "$RUNNER_TEMP/selection.json"
+          fi
+          jq -r '.reasons | to_entries[] | "\(.key): \(.value)"' "$RUNNER_TEMP/selection.json"
+          {
+            for key in code samples sanitize apps; do echo "$key=$(jq -r ".$key" "$RUNNER_TEMP/selection.json")"; done
+            echo "shards=$(jq -c .shards "$RUNNER_TEMP/selection.json")"
+          } | tee -a "$GITHUB_OUTPUT"
+          {
+            echo "### What this run tests"
+            jq -r '"SelfTest: \(if .groups == "all" then "every group" else (.groups | join(", ")) end) (about \(.seconds) s on \(.shards | length) runner(s)); sanitizers: \(.sanitize); Gallery and footprint: \(.apps)"' "$RUNNER_TEMP/selection.json"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # The package with the runner's Xcode toolchain (plain SwiftPM): the
+  # bridge audit, the unit tests with the loader tests against the real
+  # framework, the examples' unit tests and the documentation samples; on
+  # main also the tests with the Command Line Tools and the Intel build.
+  unit:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Toolchain
+        id: toolchain
         run: |
           sw_vers
           xcodebuild -version
           swift --version
+          echo "id=$(swift --version 2>&1 | shasum | cut -c1-12)" >> "$GITHUB_OUTPUT"
 
       - name: Read the pinned CEF version
         id: cef
@@ -64,25 +151,46 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "framework=$GITHUB_WORKSPACE/.cef/dist/${version}_macosarm64_minimal/Release/Chromium Embedded Framework.framework" >> "$GITHUB_OUTPUT"
 
+      - name: Restore the build
+        id: build-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            .build
+            Examples/.build
+          key: unit-${{ steps.toolchain.outputs.id }}-${{ github.sha }}
+          restore-keys: unit-${{ steps.toolchain.outputs.id }}-
+
+      # Each file at its last commit's time: only what changed since the
+      # cached build recompiles.
+      - name: Restore modification times
+        run: Scripts/restore-mtimes.py
+
       # Offline checks of the update logic (release selection, manifest,
       # archive extraction, API-version handling).
       - name: Update script self-test
         run: Scripts/update-cef.py --self-test
 
-      # Same key as the update workflow saves, so an update branch restores
-      # the archive that workflow already downloaded.
-      - name: Cache CEF downloads
+      # The extracted distribution; on a miss, the archive (same key as the
+      # update workflow saves) and `cef download` to unpack it.
+      - name: Cache the CEF distribution
+        id: cef-tree
         uses: actions/cache@v4
+        with:
+          path: .cef
+          key: cef-tree-${{ steps.cef.outputs.version }}-macosarm64-minimal
+
+      - name: Restore the CEF archive
+        if: steps.cef-tree.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
         with:
           path: .cef/downloads
           key: cef-${{ steps.cef.outputs.version }}-macosarm64-minimal
 
       - name: Download CEF (minimal, arm64)
+        if: steps.cef-tree.outputs.cache-hit != 'true'
         run: |
-          swift package \
-            --allow-writing-to-package-directory \
-            --allow-network-connections all \
-            cef download
+          swift package --allow-writing-to-package-directory --allow-network-connections all cef download
 
       # The generated bridge must match the vendored headers, and every
       # function it binds must be exported by the framework it will load —
@@ -104,92 +212,247 @@ jobs:
       - name: Test
         env:
           CEF_FRAMEWORK_PATH: ${{ steps.cef.outputs.framework }}
-        run: swift test
+        run: swift test --skip-build
 
       # The examples' own unit tests (the Browser example's policies).
       - name: Test the examples
         run: swift test --package-path Examples
 
-      # The unit tests again under Thread Sanitizer and Address Sanitizer.
-      # They never start Chromium; the loader tests skip without the
-      # framework's path.
+      # Every Swift sample in README.md and docs/ compiles against this
+      # checkout, for macOS 14 (in .build/doc-samples, cached with .build).
+      - name: Documentation samples compile
+        run: Scripts/check-doc-samples.py
+
+      # The Command Line Tools track's tests, in a scratch path of their
+      # own (SelfTest's jobs build and bundle with the tools on every run).
+      - name: Test with the Command Line Tools
+        if: github.event_name != 'pull_request'
+        env:
+          DEVELOPER_DIR: ${{ env.CLT }}
+        run: |
+          if xcodebuild -version 2>/dev/null; then echo "xcodebuild is reachable"; exit 1; fi
+          swift test --scratch-path "$RUNNER_TEMP/clt-build"
+
+      # The package and its tests compile for Intel. CefKit loads the CEF
+      # framework at run time and the plugin builds the helper only when it
+      # bundles, so compiling needs no x86_64 CEF download; bundling and
+      # running for Intel would (docs/automation.md#ci). Release tags
+      # require it; pull requests leave it to main.
+      - name: Build for x86_64
+        if: github.event_name != 'pull_request'
+        run: |
+          swift build --build-tests --arch x86_64
+          helper="$(swift build --arch x86_64 --show-bin-path)/cefswift-helper"
+          lipo -archs "$helper" | tee "$RUNNER_TEMP/archs.txt"
+          grep -qx x86_64 "$RUNNER_TEMP/archs.txt"
+          xcrun vtool -show-build "$helper" | grep -Eq 'minos 14\.0$'
+
+      - name: Working tree must stay clean
+        run: |
+          git diff --exit-code
+          UNTRACKED="$(git status --porcelain)"
+          if [ -n "$UNTRACKED" ]; then
+            echo "Working tree is dirty after the build — add the offenders to .gitignore:"
+            echo "$UNTRACKED"
+            exit 1
+          fi
+
+      - name: Save the build
+        if: env.SAVE_CACHES == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            .build
+            Examples/.build
+          key: ${{ steps.build-cache.outputs.cache-primary-key }}
+
+  # The unit tests under Thread Sanitizer and Address Sanitizer, when the
+  # library or its tests changed. They never start Chromium; the loader
+  # tests skip without the framework's path. Each has a scratch path of
+  # its own, so neither rebuilds over the other.
+  sanitizers:
+    needs: changes
+    if: needs.changes.outputs.sanitize == 'true'
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Toolchain
+        id: toolchain
+        run: |
+          swift --version
+          echo "id=$(swift --version 2>&1 | shasum | cut -c1-12)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the builds
+        id: build-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .build-sanitizers
+          key: sanitizers-${{ steps.toolchain.outputs.id }}-${{ github.sha }}
+          restore-keys: sanitizers-${{ steps.toolchain.outputs.id }}-
+
+      - name: Restore modification times
+        run: Scripts/restore-mtimes.py
+
       - name: Test with Thread Sanitizer
-        run: swift test --sanitize=thread
+        run: swift test --sanitize=thread --scratch-path .build-sanitizers/thread
 
       # The default build system links the C helper-startup dylib without
       # the ASan runtime (undefined ___asan_* symbols); the native one
       # links it.
       - name: Test with Address Sanitizer
-        run: swift test --sanitize=address --build-system native
+        run: swift test --sanitize=address --build-system native --scratch-path .build-sanitizers/address
 
-      # Every Swift sample in README.md and docs/ compiles against this
-      # checkout, for macOS 14.
-      - name: Documentation samples compile
-        run: Scripts/check-doc-samples.py
+      - name: Save the builds
+        if: env.SAVE_CACHES == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .build-sanitizers
+          key: ${{ steps.build-cache.outputs.cache-primary-key }}
 
-      # In release, as cef bundle builds below: it then only relinks SelfTest
-      # instead of compiling CefSwift and the examples a second time.
-      - name: Build examples
-        run: swift build --package-path Examples --configuration release
+  # The Command Line Tools track, and the end-to-end checks. DEVELOPER_DIR
+  # points at the tools, so swift, clang and the SDK are theirs and
+  # xcodebuild is not there: SelfTest is built in release and bundled with
+  # them, checked by cef doctor, and its selected groups run against the
+  # real Chromium, each in a process of its own. Shard 1 on main (or for a
+  # change to those examples) also bundles Gallery, Minimal and Browser,
+  # opens every Gallery demo and measures the idle footprint. Each shard
+  # builds for itself: from the cached build that is quicker than handing
+  # bundles between jobs.
+  selftest:
+    name: selftest (part ${{ matrix.index }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.shards != '[]'
+    runs-on: macos-15
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.changes.outputs.shards) }}
+    env:
+      DEVELOPER_DIR: /Library/Developer/CommandLineTools
+      APPS: ${{ matrix.index == 1 && needs.changes.outputs.apps == 'true' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-      # The plugin keeps its cache in the invoking package's .cef/, so the
-      # Examples package would download the same archive again; give it a
-      # copy-on-write clone of the one already here.
+      - name: Toolchain
+        id: toolchain
+        run: |
+          test -d "$DEVELOPER_DIR"
+          pkgutil --pkg-info=com.apple.pkg.CLTools_Executables || true
+          xcrun --show-sdk-version
+          swift --version
+          # Nothing below may reach Xcode.
+          if xcodebuild -version 2>/dev/null; then echo "xcodebuild is reachable"; exit 1; fi
+          echo "id=$(swift --version 2>&1 | shasum | cut -c1-12)" >> "$GITHUB_OUTPUT"
+          echo "cef=$(jq -r .cef CEF_VERSION.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the build
+        id: build-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: Examples/.build
+          key: selftest-${{ steps.toolchain.outputs.id }}-${{ github.sha }}
+          restore-keys: selftest-${{ steps.toolchain.outputs.id }}-
+
+      - name: Restore modification times
+        run: Scripts/restore-mtimes.py
+
+      # The plugin keeps its cache in the invoking package's .cef/.
+      - name: Cache the CEF distribution
+        id: cef-tree
+        uses: actions/cache@v4
+        with:
+          path: Examples/.cef
+          key: cef-tree-examples-${{ steps.toolchain.outputs.cef }}-macosarm64-minimal
+
+      - name: Restore the CEF archive
+        if: steps.cef-tree.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: Examples/.cef/downloads
+          key: cef-${{ steps.toolchain.outputs.cef }}-macosarm64-minimal
+
       - name: Bundle SelfTest
         run: |
-          mkdir -p Examples/.cef
-          cp -Rc .cef/downloads Examples/.cef/
-          swift package --package-path Examples \
-            --allow-writing-to-package-directory \
-            --allow-network-connections all \
+          swift package --package-path Examples --allow-writing-to-package-directory --allow-network-connections all \
             cef bundle --product SelfTest --configuration release --output dist
 
-      - name: The bundle passes cef doctor
+      - name: cef doctor on SelfTest
+        if: matrix.index == 1
         run: |
-          swift package --package-path Examples \
-            --allow-writing-to-package-directory \
-            --allow-network-connections all \
-            cef doctor dist/SelfTest.app
+          swift package --package-path Examples --allow-writing-to-package-directory --allow-network-connections all \
+            cef doctor "$PWD/Examples/dist/SelfTest.app"
 
-      # Runs every end-to-end check against the real Chromium runtime, each
-      # group in a process of its own; the app exits with the number of
-      # failed checks. SELFTEST_STRICT makes a skip for a reason of the
+      # Runs this shard's groups against the real Chromium runtime, each in
+      # a process of its own; the app exits with the number of failed
+      # checks. SELFTEST_STRICT makes a skip for a reason of the
       # environment (offline, window not visible) a failure, since this
-      # runner's environment is under our control. FAIL and SKIP lines go
-      # to the run summary.
-      - name: SelfTest
+      # runner's environment is under our control. FAIL and SKIP lines go to
+      # the run summary.
+      - name: SelfTest (part ${{ matrix.index }}, about ${{ matrix.seconds }} s)
         shell: bash
         env:
           SELFTEST_ISOLATED: "1"
           SELFTEST_STRICT: "1"
+          SELFTEST_ONLY: ${{ matrix.groups }}
           # What a hosted runner, a virtual machine, cannot run: frame rates
           # that follow a display's refresh, and FairPlay playback.
           SELFTEST_EXPECTED_SKIPS: "frames: ;compatibility: an offscreen page gets animation frames;system engine: FairPlay playback;extensions: installing from the Chrome Web Store;extensions (relaunch): installing a Chrome Web Store"
-          SELFTEST_JSON: ${{ runner.temp }}/selftest.json
+          SELFTEST_JSON: ${{ runner.temp }}/selftest-${{ matrix.index }}.json
         run: |
           set -o pipefail
           status=0
+          # As on another Mac: nothing may come from the build directory
+          # (SwiftPM's Bundle.module falls back to it).
+          mv Examples/.build "$RUNNER_TEMP/examples-build"
           ./Examples/dist/SelfTest.app/Contents/MacOS/SelfTest 2>&1 | tee "$RUNNER_TEMP/selftest.log" || status=$?
+          mv "$RUNNER_TEMP/examples-build" Examples/.build
           {
-            echo "### SelfTest: exit status $status"
+            echo "### SelfTest part ${{ matrix.index }}: exit status $status"
             if [ -f "$SELFTEST_JSON" ]; then
-              jq -r '"\(.passed) passed, \(.failed) failed, skipped: environment \(.skipped.environment), limitation \(.skipped.limitation), uncategorized \(.skipped.uncategorized); \(.durationSeconds | floor) s"' "$SELFTEST_JSON"
+              jq -r '"\(.passed) passed, \(.failed) failed, skipped: environment \(.skipped.environment), limitation \(.skipped.limitation), uncategorized \(.skipped.uncategorized); \(.groups | length) groups, \(.durationSeconds | floor) s"' "$SELFTEST_JSON"
             fi
             echo '```'
-            grep -E '^(FAIL|SKIP|SUMMARY)|CHECK' "$RUNNER_TEMP/selftest.log" || true
+            grep -E '^(FAIL|SKIP|SUMMARY)' "$RUNNER_TEMP/selftest.log" || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
 
+      # For the next runs' split between runners (the `timings` job).
+      - uses: actions/upload-artifact@v4
+        if: always() && env.SAVE_CACHES == 'true'
+        with:
+          name: selftest-json-${{ matrix.index }}
+          path: ${{ runner.temp }}/selftest-${{ matrix.index }}.json
+          if-no-files-found: ignore
+          retention-days: 3
+
+      - name: Bundle Gallery, Minimal and Browser
+        if: env.APPS == 'true' && !cancelled()
+        run: |
+          for product in Gallery Minimal Browser; do
+            swift package --package-path Examples --allow-writing-to-package-directory --allow-network-connections all \
+              cef bundle --product "$product" --configuration release --output dist
+          done
+          swift package --package-path Examples --allow-writing-to-package-directory --allow-network-connections all \
+            cef doctor "$PWD/Examples/dist/Minimal.app"
+
       # Opens every demo of the Gallery example in turn; the app prints a
       # PASS or FAIL line for each and exits with the number of failures.
       - name: Gallery smoke test
+        if: env.APPS == 'true' && !cancelled()
         run: |
-          swift package --package-path Examples \
-            --allow-writing-to-package-directory \
-            --allow-network-connections all \
-            cef bundle --product Gallery --configuration release --output dist
-          ./Examples/dist/Gallery.app/Contents/MacOS/Gallery -smoke
+          mv Examples/.build "$RUNNER_TEMP/examples-build"
+          status=0
+          ./Examples/dist/Gallery.app/Contents/MacOS/Gallery -smoke || status=$?
+          mv "$RUNNER_TEMP/examples-build" Examples/.build
+          exit "$status"
 
       # Idle footprint of the Minimal and Browser examples (relaunch on an
       # existing profile, a static local page), written to the run summary.
@@ -204,13 +467,8 @@ jobs:
       # They catch a gross regression, such as a page or a host process kept
       # alive at idle; compare smaller changes on a Mac (CONTRIBUTING.md).
       - name: Footprint
+        if: env.APPS == 'true' && !cancelled()
         run: |
-          for product in Minimal Browser; do
-            swift package --package-path Examples \
-              --allow-writing-to-package-directory \
-              --allow-network-connections all \
-              cef bundle --product "$product" --configuration release --output dist
-          done
           status=0
           Scripts/measure-footprint.py Examples/dist/Minimal.app --kinds relaunch --runs 3 \
             --markdown "$GITHUB_STEP_SUMMARY" --max-mib 160 --max-processes 5 || status=1
@@ -224,7 +482,7 @@ jobs:
         if: failure()
         run: |
           mkdir -p "$RUNNER_TEMP/diagnostics"
-          cp "$RUNNER_TEMP"/selftest.* "$RUNNER_TEMP/diagnostics/" 2>/dev/null || true
+          cp "$RUNNER_TEMP"/selftest* "$RUNNER_TEMP/diagnostics/" 2>/dev/null || true
           find "$HOME/Library/Logs/DiagnosticReports" -newer "$GITHUB_WORKSPACE/Package.swift" -type f \
             -exec cp {} "$RUNNER_TEMP/diagnostics/" \; 2>/dev/null || true
           ls -la "$RUNNER_TEMP/diagnostics"
@@ -233,7 +491,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: selftest-diagnostics
+          name: selftest-diagnostics-${{ matrix.index }}
           path: ${{ runner.temp }}/diagnostics
           if-no-files-found: ignore
           retention-days: 14
@@ -248,94 +506,97 @@ jobs:
             exit 1
           fi
 
-  # The package and its tests compile for Intel. CefKit loads the CEF
-  # framework at run time and the plugin builds the helper only when it
-  # bundles, so compiling needs no x86_64 CEF download; bundling and
-  # running for Intel would (docs/automation.md#ci).
-  intel:
-    runs-on: macos-15
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Toolchain
-        run: swift --version
-
-      - name: Build for x86_64
-        run: swift build --build-tests --arch x86_64
-
-      - name: The build is x86_64, for macOS 14
-        run: |
-          helper="$(swift build --arch x86_64 --show-bin-path)/cefswift-helper"
-          lipo -archs "$helper" | tee "$RUNNER_TEMP/archs.txt"
-          grep -qx x86_64 "$RUNNER_TEMP/archs.txt"
-          xcrun vtool -show-build "$helper" | grep -Eq 'minos 14\.0$'
-
-  # The Command Line Tools track: no Xcode at all. DEVELOPER_DIR points at
-  # the tools, so swift, clang and the SDK are theirs and xcodebuild is not
-  # there; the package builds and tests, the Examples build, and Minimal is
-  # bundled and checked by cef doctor (docs/bundling.md, CONTRIBUTING). It
-  # keeps CefSwift from coming to need Xcode, as it did through SwiftUI's
-  # @Entry, whose macro plugin only Xcode ships.
-  command-line-tools:
-    runs-on: macos-15
-    timeout-minutes: 45
-    env:
-      DEVELOPER_DIR: /Library/Developer/CommandLineTools
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Toolchain
-        run: |
-          test -d "$DEVELOPER_DIR"
-          pkgutil --pkg-info=com.apple.pkg.CLTools_Executables || true
-          xcrun --show-sdk-path
-          xcrun --show-sdk-version
-          swift --version
-          # Nothing below may reach Xcode.
-          if xcodebuild -version 2>/dev/null; then echo "xcodebuild is reachable"; exit 1; fi
-
-      - name: Read the pinned CEF version
-        id: cef
-        run: echo "version=$(jq -r .cef CEF_VERSION.json)" >> "$GITHUB_OUTPUT"
-
-      - name: Cache CEF downloads
-        uses: actions/cache@v4
+      # From shard 1, which on main also builds the other examples.
+      - name: Save the build
+        if: env.SAVE_CACHES == 'true' && matrix.index == 1
+        uses: actions/cache/save@v4
         with:
-          path: Examples/.cef/downloads
-          key: cef-${{ steps.cef.outputs.version }}-macosarm64-minimal
+          path: Examples/.build
+          key: ${{ steps.build-cache.outputs.cache-primary-key }}
 
-      - name: Build
-        run: swift build --build-tests
+  # A change of documentation only: the Swift samples in README.md and
+  # docs/ still compile against this checkout, from the cached build.
+  docs:
+    needs: changes
+    if: needs.changes.outputs.code != 'true' && needs.changes.outputs.samples == 'true'
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-      - name: Test
-        run: swift test
+      - name: Toolchain
+        id: toolchain
+        run: echo "id=$(swift --version 2>&1 | shasum | cut -c1-12)" >> "$GITHUB_OUTPUT"
 
-      - name: Build and test the examples
-        run: swift test --package-path Examples
+      - name: Restore the build
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            .build
+            Examples/.build
+          key: unit-${{ steps.toolchain.outputs.id }}-${{ github.sha }}
+          restore-keys: unit-${{ steps.toolchain.outputs.id }}-
 
-      # The doc samples are what apps write (@State included).
-      - name: Documentation samples
+      - name: Restore modification times
+        run: Scripts/restore-mtimes.py
+
+      - name: Documentation samples compile
         run: Scripts/check-doc-samples.py
 
-      - name: Bundle Minimal
+  # The required status check (keep the name "ci"; it also gates the
+  # auto-merged CEF update pull requests). Passes when every job it needs
+  # passed or was skipped as not needed; runs even when they failed or were
+  # cancelled, so that it never reports as skipped.
+  ci:
+    needs: [changes, unit, sanitizers, selftest, docs]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
         run: |
-          swift package --package-path Examples \
-            --allow-writing-to-package-directory --allow-network-connections all \
-            cef bundle --product Minimal
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$NEEDS" | jq -e '.changes.result == "success"
+            and ([.[] | .result] | all(. == "success" or . == "skipped"))' > /dev/null
 
-      - name: cef doctor on Minimal
-        run: |
-          swift package --package-path Examples \
-            --allow-writing-to-package-directory --allow-network-connections all \
-            cef doctor "$PWD/Examples/dist/Minimal.app"
+  # Main's SelfTest group timings, for the next runs' split between runners.
+  timings:
+    needs: selftest
+    if: always() && needs.selftest.result != 'skipped' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: selftest-json-*
+          path: ${{ runner.temp }}/results
+          merge-multiple: true
+
+      - name: Merge
+        run: Scripts/select-tests.py --merge-timings "$RUNNER_TEMP/selftest-timings.json" "$RUNNER_TEMP"/results/*.json
+
+      - uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/selftest-timings.json
+          key: selftest-timings-${{ github.run_id }}
 
   # The Xcode track: Examples/Xcode built with xcodebuild, Debug and Release,
   # archived and exported, each launched with -smoke YES, and cef doctor on
   # the exported app (Scripts/check-xcode-example.sh, docs/bundling.md#xcode).
+  # Not a required check, and not run for pull requests: on main and
+  # dispatched runs, after `unit`, to keep to four macOS jobs at a time.
   # Its build phase downloads CEF into Examples/Xcode/.cef unless the cache
   # has the archive.
   xcode:
+    needs: [changes, unit]
+    if: >-
+      !cancelled() && needs.changes.outputs.code == 'true' && github.event_name != 'pull_request'
     runs-on: macos-15
     timeout-minutes: 40
     steps:
@@ -373,10 +634,11 @@ jobs:
   # `cefswift new`'s templates (Templates/), each generated against this
   # checkout, unit-tested where it has tests, bundled, checked with
   # cef doctor and launched; then the browser template's Xcode project built
-  # with xcodebuild and launched. The templates are what a new user runs
-  # first, and the browser one copies the Browser example's code, so this
-  # also catches an example change that breaks it. Not a required check.
+  # and launched. On main only, after unit (like xcode); not required.
   templates:
+    needs: [changes, unit]
+    if: >-
+      !cancelled() && needs.changes.outputs.code == 'true' && github.event_name != 'pull_request'
     runs-on: macos-15
     timeout-minutes: 60
     steps:
@@ -454,24 +716,59 @@ jobs:
           git diff --exit-code
           test -z "$(git status --porcelain)"
 
-  # Runs started for an update pull request are dispatched with the workflow
-  # token, so a failure notifies nobody and auto-merge just waits. Say so on
-  # the pull request.
+  # Says who to look at when a run fails where nobody is watching:
+  #   - on main, the run summary names the commits since main last passed;
+  #   - runs started for an update pull request are dispatched with the
+  #     workflow token, so a failure notifies nobody and auto-merge just
+  #     waits: say so on the pull request.
   report:
-    needs: ci
+    needs: [ci, xcode]
+    # Not for a run a newer push cancelled: that one is not a failure.
     if: >-
-      always() && needs.ci.result == 'failure' && github.event_name == 'workflow_dispatch' &&
-      (github.ref_name == 'cef-update' || github.ref_name == 'cef-api-update')
+      !cancelled() && (needs.ci.result == 'failure' || needs.xcode.result == 'failure') &&
+      ((github.event_name == 'push' && github.ref_name == 'main') ||
+       (github.event_name == 'workflow_dispatch' && needs.ci.result == 'failure' &&
+        (github.ref_name == 'cef-update' || github.ref_name == 'cef-api-update')))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
+      contents: read
+      actions: read
       pull-requests: write
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      CI_RESULT: ${{ needs.ci.result }}
+      XCODE_RESULT: ${{ needs.xcode.result }}
     steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'push'
+        with:
+          fetch-depth: 0
+
+      - name: Name the commits that broke main
+        if: github.event_name == 'push'
+        run: |
+          green="$(gh api "repos/$GH_REPO/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1" \
+            --jq '.workflow_runs[0].head_sha // empty' || true)"
+          failed="ci $CI_RESULT, xcode $XCODE_RESULT"
+          {
+            echo "### main is broken at ${GITHUB_SHA:0:7} ($failed)"
+            if [ -n "$green" ] && git cat-file -e "$green^{commit}" 2>/dev/null; then
+              echo "Last green: ${green:0:7}. Commits since, newest first; the breaking one is among them:"
+              echo
+              git log --format='- %h %s (%an)' "$green..$GITHUB_SHA"
+            else
+              echo "No earlier green run of main to compare with."
+              echo
+              git log -1 --format='- %h %s (%an)' "$GITHUB_SHA"
+            fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "::error::main is broken at ${GITHUB_SHA:0:7} ($failed); the run summary lists the commits since the last green run."
+
       - name: Comment on the update pull request
+        if: github.event_name == 'workflow_dispatch'
         run: |
           if [ "$(gh pr view "$GITHUB_REF_NAME" --json state --jq .state 2>/dev/null)" = OPEN ]; then
             gh pr comment "$GITHUB_REF_NAME" --body "CI failed for ${GITHUB_SHA:0:7}, so this will not merge: $RUN_URL (the run summary lists the SelfTest FAIL lines). Push a fix to this branch; later update runs leave it alone until a newer CEF is released."

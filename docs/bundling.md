@@ -439,7 +439,8 @@ build.
   allows no files, and then in the build directory: on the Mac that built
   the app it works, elsewhere it stops the app. A target of your own that
   loads resources and is built that way should look in
-  `Bundle.main.resourceURL` first, as CefSwift's do.
+  `Bundle.main.resourceURL` first, as CefSwift's and the examples' do;
+  `cef doctor` warns when the app's binaries have that `Bundle.module`.
 - Each dynamic library and framework the executable loads through `@rpath`
   from the build directory, such as a `.dynamic` library product of a
   dependency, and the ones those load. They go in `Contents/Frameworks/`.
