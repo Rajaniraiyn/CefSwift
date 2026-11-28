@@ -56,7 +56,7 @@ used.
 | Lifetime: `close_browser`, `try_close_browser`, `is_ready_to_be_closed` | `CefPage.close(force:)`, `confirmLeavingPage`, `CefBeforeUnloadListeners` | Exposed (`is_ready_to_be_closed` is Views-only bookkeeping CefKit does not need) |
 | Find: `find`, `stop_finding` | `find(_:backwards:caseSensitive:)`, `findResult`, `stopFinding(clearingSelection:)`, `CefFindSession` | Exposed |
 | Zoom: `set_zoom_level`, `get_zoom_level`, `get_default_zoom_level`, `can_zoom`, `zoom` | `zoomLevel` (observable), `defaultZoomLevel`, `canZoom(_:)`, `zoom(_:)` | Exposed |
-| Per-host zoom levels (Chromium's `HostZoomMap`, the `partition.per_host_zoom_levels` preference) | Setting `zoomLevel` sets the level of the page's site | Partial: no list of the sites with a saved level, and no way to set or forget one without a page on that site |
+| Per-host zoom levels (Chromium's `HostZoomMap`, the `partition.per_host_zoom_levels` preference) | Setting `zoomLevel` sets the level of the page's site; CefChromium's `profile.zoomLevels` lists and removes saved levels (`chrome://settings`' handler, branch `feature/chromium-settings-services`) | Exposed once that lands; saving a level without a page on the site has no handler |
 | Audio: `set_audio_muted`, `is_audio_muted` | `isAudioMuted` (observable) | Exposed |
 | `print` | `CefPage.print()`: Chromium's print preview or the system dialog | Exposed |
 | `print_to_pdf`, `cef_pdf_print_settings_t` | `pdf(configuration:)`, `printToPDF(at:configuration:)`, `PDFConfiguration` (paper, orientation, margins, scale, ranges, header and footer templates, tagged PDF, outline) | Exposed |
@@ -123,7 +123,7 @@ used.
 | `cef_cookie_manager_t` (`visit_all_cookies`, `visit_url_cookies`, `set_cookie`, `delete_cookies`, `flush_store`) | `CefProfile.cookies(for:)`, `enumerateCookies`, `setCookie(_:for:)`, `deleteCookies(for:named:)`, `flushCookies()` | Exposed |
 | `cef_cookie_manager_get_global_manager` | Each profile's context's manager | Not exposed: the global manager is the default profile's |
 | Site data other than cookies (local storage, IndexedDB, cache storage, service workers) for one origin | — | Missing: CEF has no call; Chromium's DevTools `Storage.clearDataForOrigin` does it in an open page (draft PR #44) |
-| All browsing data | `CefChromeCommand.clearBrowsingData` (Chrome's dialog) | Partial: no programmatic call |
+| All browsing data | `CefChromeCommand.clearBrowsingData` (Chrome's dialog); CefChromium's `profile.browsingData.clear(_:in:)`: cache, cookies and site data, form data, site settings, app data, by time range, no page needed | Partial: history and the download list ended the browser process from a hidden host (a `CHECK`), so they are left out; `profile.history.remove(_:)` covers history |
 | `CefPage.Configuration` storage switches | `CefPage.Configuration.content` (`localStorage` and the rest) | Exposed |
 
 ## Media and permissions
@@ -133,7 +133,7 @@ used.
 | `cef_permission_handler_t.on_request_media_access_permission`, `on_show_permission_prompt`, `on_dismiss_permission_prompt` | `decidePermissionFor`, `CefPermissionRequest` (camera, microphone, screen capture, system audio and the rest), `CefPermissionDecision`, the built-in sheet | Exposed |
 | `cef_request_context_t.set_content_setting`, `get_content_setting` | `profile.siteSettings` (`CefSiteSettings`: per-origin settings, defaults, exceptions, changes) | Exposed |
 | `cef_request_context_t.get_website_setting`, `set_website_setting` | — | Missing: website settings that are not content settings (dictionaries, such as a site's chosen devices) |
-| Choosing which camera or microphone a page gets | — | Missing: CEF passes no device list to `on_request_media_access_permission`; Chromium picks the default device, and a page can pick with `getUserMedia` constraints |
+| Choosing which camera or microphone a page gets | — | Missing: CEF passes no device list to `on_request_media_access_permission`; Chromium picks the default device, and a page can pick with `getUserMedia` constraints. `chrome://settings`' device handler (`initializeCaptureDevices`, `setPreferredCaptureDevice`) answered empty lists in a probe app without camera and microphone access (2026-11-29); not tried with access granted |
 | `getDisplayMedia` picker | Chrome-style pages show Chromium's picker; `screenCapture` permission | Partial: no hook to supply the app's own picker or a preselected source |
 | `cef_display_handler_t.on_media_access_change` | `mediaCapture` (observable) | Exposed |
 | `cef_media_router_t`, `cef_media_sink_t`, `cef_media_route_t`, `cef_media_observer_t` | `CefMediaRouter`, `Sink`, `Route`, `cast(_:to:)` | Partial: `send_route_message`, `get_device_info` and the sink icon type are not exposed |
@@ -254,9 +254,12 @@ hosts ([architecture](architecture.md#internal-page-services)).
 | `discards.mojom` on `chrome://discards` | `CefPage.discard()`, Memory Saver | Exposed |
 | `chrome.developerPrivate`, `chrome.management` | `CefExtensions` | Exposed |
 | Chromium's AppKit bubbles and surfaces | `CefChromiumSurface`, `chromiumSurfacePolicy` | Exposed |
-| Browsing-data removal (`chrome://settings`' clear-browsing-data handler) | — | Missing |
-| Saved zoom levels (`chrome://settings`' zoom-levels handler) | — | Missing |
-| Password manager | Chromium's own interface in Chrome-style windows | Not exposed: no service host binds it, and passwords belong to Chromium's UI |
+| Browsing-data removal (`chrome://settings`' clear-browsing-data handler) | `CefBrowsingData` | Partial (see [Cookies and storage](#cookies-and-storage)) |
+| Saved zoom levels (`chrome://settings`' zoom-levels handler) | `CefZoomLevels` | Exposed |
+| Site permissions through `chrome://settings`' site-settings handler | `CefSiteSettings` in CefKit, through CEF's content settings | Not exposed through the handler: it `CHECK`s unknown type names, and CEF already covers it |
+| `chrome://settings` languages, autofill, `settingsPrivate` | `CefPreferences` covers preferences | Not tried beyond confirming `languageSettingsPrivate`, `autofillPrivate` and `settingsPrivate` exist on the host |
+| Password manager | CefChromium's `profile.passwords`: list, add, remove, `changes` (`chrome.passwordsPrivate` on `chrome://password-manager`) | Partial: reading a password back asks for macOS authentication and never answered from a hidden host; export and import open file dialogs and were not tried |
+| Search engines (`chrome://settings`' search-engines handler) | CefChromium's `profile.searchEngines`: list, default, `changes` | Partial: choosing the default ended the browser process from a hidden host (a `CHECK`), so it is read only |
 
 ## Utilities CefSwift uses internally
 
