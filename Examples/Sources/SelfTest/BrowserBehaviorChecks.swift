@@ -317,8 +317,17 @@ extension SelfTest {
         defer { CefRuntime.shared.onChromeTab = nil }
         page.load(URL(string: "chrome://settings/autofill")!)
         _ = await waitUntil { page.title.contains("Autofill") && !page.isLoading }
-        _ = await waitUntilAsync {
-            (try? await page.evaluateJavaScript("""
+        let ours = Set(CefWindow.all.compactMap(\.window).map(ObjectIdentifier.init))
+        func lookForChromiumWindow() {
+            sawChromiumWindow = sawChromiumWindow || NSApp.windows.contains {
+                $0.isVisible && $0.alphaValue > 0.05 && $0.styleMask.contains(.titled) && $0.parent == nil
+                    && $0 !== SelfTest.window && !ours.contains(ObjectIdentifier($0))
+            }
+        }
+        // The row can be there before the page handles clicks on it: click
+        // again until Chromium opens its tab.
+        let arrived = await waitUntilAsync(timeout: .seconds(15)) {
+            let clicked = (try? await page.evaluateJavaScript("""
                 (() => {
                   const deepAll = (sel, root = document) => [...root.querySelectorAll(sel)].concat(
                     ...[...root.querySelectorAll('*')].filter(e => e.shadowRoot).map(e => deepAll(sel, e.shadowRoot)));
@@ -327,14 +336,11 @@ extension SelfTest {
                   return !!row;
                 })()
                 """).boolValue) == true
-        }
-        let ours = Set(CefWindow.all.compactMap(\.window).map(ObjectIdentifier.init))
-        let arrived = await waitUntil {
-            sawChromiumWindow = sawChromiumWindow || NSApp.windows.contains {
-                $0.isVisible && $0.alphaValue > 0.05 && $0.styleMask.contains(.titled) && $0.parent == nil
-                    && $0 !== SelfTest.window && !ours.contains(ObjectIdentifier($0))
+            guard clicked else { return false }
+            return await waitUntil(timeout: .seconds(2)) {
+                lookForChromiumWindow()
+                return !opened.isEmpty
             }
-            return !opened.isEmpty
         }
         check("Chromium's own tab is handed over", arrived && opened.first?.host() == "password-manager",
               detail: "\(opened)")
