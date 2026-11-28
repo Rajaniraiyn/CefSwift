@@ -183,13 +183,15 @@ private actor ProbeActor {
         let pump = CefMessagePump()
         let busy = CefMessagePump.busyInterval
         let start = pump.lastBusy
-        #expect(pump.heartbeatInterval(now: start.addingTimeInterval(5)) == busy)
+        let afterStartup = CefMessagePump.startupPeriod
+        #expect(pump.heartbeatInterval(now: start.addingTimeInterval(afterStartup + 5)) == busy)
         pump.idleInterval = 0.25
-        #expect(pump.heartbeatInterval(now: start.addingTimeInterval(CefMessagePump.quietPeriod / 2)) == busy)
-        #expect(pump.heartbeatInterval(now: start.addingTimeInterval(CefMessagePump.quietPeriod)) == 0.25)
+        // Start-up keeps the busy rate, however quiet.
+        #expect(pump.heartbeatInterval(now: start.addingTimeInterval(afterStartup / 2)) == busy)
+        #expect(pump.heartbeatInterval(now: start.addingTimeInterval(afterStartup)) == 0.25)
         // Never faster than while busy.
         pump.idleInterval = 0.001
-        #expect(pump.heartbeatInterval(now: start.addingTimeInterval(5)) == busy)
+        #expect(pump.heartbeatInterval(now: start.addingTimeInterval(afterStartup + 5)) == busy)
     }
 
     @Test func lifecycleVisibility() {

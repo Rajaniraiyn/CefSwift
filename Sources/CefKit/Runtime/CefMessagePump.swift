@@ -31,6 +31,9 @@ final class CefMessagePump {
     static let busyInterval: TimeInterval = 1.0 / 30
     /// How long Chromium has to stay quiet before the timer slows down.
     static let quietPeriod: TimeInterval = 0.25
+    /// How long after the pump starts the timer keeps looking 30 times a
+    /// second regardless: Chromium's start-up sets many timers of its own.
+    static let startupPeriod: TimeInterval = 10
 
     /// How often the timer looks once Chromium has been quiet for
     /// ``quietPeriod``; `nil` keeps ``busyInterval``.
@@ -44,11 +47,14 @@ final class CefMessagePump {
     private var wasReentered = false
     /// When Chromium last asked for work.
     private(set) var lastBusy = Date()
+    /// When the pump started.
+    private(set) var startedAt = Date()
 
     func start() {
         guard !isRunning else { return }
         isRunning = true
-        lastBusy = Date()
+        startedAt = Date()
+        lastBusy = startedAt
         schedule(after: Self.busyInterval)
     }
 
@@ -69,7 +75,9 @@ final class CefMessagePump {
 
     /// How long until the timer looks again when nothing asks for work.
     func heartbeatInterval(now: Date = Date()) -> TimeInterval {
-        guard let idleInterval, now.timeIntervalSince(lastBusy) >= Self.quietPeriod else { return Self.busyInterval }
+        guard let idleInterval, now.timeIntervalSince(startedAt) >= Self.startupPeriod,
+              now.timeIntervalSince(lastBusy) >= Self.quietPeriod
+        else { return Self.busyInterval }
         return max(idleInterval, Self.busyInterval)
     }
 
@@ -127,4 +135,3 @@ final class CefMessagePump {
         }
     }
 }
-
