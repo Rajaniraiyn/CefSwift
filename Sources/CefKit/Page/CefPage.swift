@@ -293,6 +293,16 @@ public final class CefPage: Identifiable {
     /// view, and the responder to give focus back to when it shows it.
     @ObservationIgnored var lifecycleHidNativeView = false
     @ObservationIgnored weak var responderBeforeLifecycleHide: NSResponder?
+    /// Whether the page is its window's active tab in Chromium's tab strip,
+    /// for a tab of a tabbed window Chromium draws; `nil` for any other
+    /// page. CefChromium sets it from the tab strip. Every tab of such a
+    /// window has the window's content view as its CEF window handle,
+    /// so its views cannot tell a background tab from the one shown.
+    @ObservationIgnored package var isActiveChromiumTab: Bool? {
+        didSet {
+            if isActiveChromiumTab != oldValue { CefRuntime.shared.lifecycleCoordinator.setNeedsUpdate() }
+        }
+    }
     /// The offscreen frame rate the lifecycle coordinator last set; `nil`
     /// for the rate the page was created with.
     @ObservationIgnored var appliedOffscreenFrameRate: Int?
