@@ -93,6 +93,7 @@
     "relaunch": [],
     "protectedMedia": [],
     "systemMedia": [],
+    "videoRoutes": [],
     "systemEngine": [
       "Examples/Sources/SystemEngine/*"
     ],
