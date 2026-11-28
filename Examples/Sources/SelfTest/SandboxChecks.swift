@@ -34,8 +34,16 @@ extension SelfTest {
         // The Alerts helper posts system notifications for Chromium and, as
         // in Chrome, is never sandboxed; it runs only with system
         // notifications on, which SelfTest leaves off.
-        let helpers = childProcesses().filter { !$0.name.hasSuffix("(Alerts)") }
-        let unexpected = helpers.filter { (sandbox_check($0.pid, nil, 0) == 1) != expected }
+        // A helper seals itself once it has started: one just launched,
+        // such as the spare renderer Chromium keeps ready, is unsandboxed
+        // for a moment. Look again until each has had time to.
+        var helpers: [(pid: pid_t, name: String)] = []
+        var unexpected: [(pid: pid_t, name: String)] = []
+        _ = await waitUntil(timeout: .seconds(5)) {
+            helpers = childProcesses().filter { !$0.name.hasSuffix("(Alerts)") }
+            unexpected = helpers.filter { (sandbox_check($0.pid, nil, 0) == 1) != expected }
+            return !helpers.isEmpty && unexpected.isEmpty
+        }
         check("sandbox: every helper process runs \(expected ? "sandboxed" : "unsandboxed")",
               !helpers.isEmpty && unexpected.isEmpty,
               detail: "\(helpers.count) helpers; " + unexpected.map { "\($0.name) (\($0.pid))" }.joined(separator: ", "))
