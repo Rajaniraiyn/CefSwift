@@ -413,6 +413,9 @@ extension CefPage {
             if !isDiscarded, isEmbeddedView, let native = nativeView, native.superview !== view { return false }
             window = view.window
         } else {
+            // A background tab of a window Chromium draws shares the
+            // window, and its view, with the tab shown.
+            guard isActiveChromiumTab != false else { return false }
             window = CefWindow.hosting(self)?.window ?? nativeView?.window
         }
         guard let window, !window.isMiniaturized else { return false }

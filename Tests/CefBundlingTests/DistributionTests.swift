@@ -494,6 +494,19 @@ private func profile(
         #expect(Doctor.evaluate(facts).errorCount == 1)
     }
 
+    @Test func rootBundleAccessorIsAWarning() {
+        func check(_ facts: BundleFacts) -> DoctorReport.Check? {
+            Doctor.evaluate(facts).sections.flatMap(\.checks).first { $0.title == "Bundle.module" }
+        }
+        var facts = facts(kind: .adHoc, team: nil, runtime: false)
+        facts.resourceBundles = ["App_Hello.bundle"]
+        #expect(check(facts) == nil)
+        facts.rootBundleAccessors = ["Browser"]
+        #expect(check(facts)?.status == .warning)
+        #expect(check(facts)?.detail.contains("Browser") == true)
+        #expect(Doctor.evaluate(facts).errorCount == 0)
+    }
+
     @Test func developerIDWithEntitlementAndProfileOffersICloudKeychain() throws {
         var facts = facts(kind: .developerID, team: team, runtime: true, entitlements: [
             Capability.publicKeyCredentialEntitlement: .bool(true),

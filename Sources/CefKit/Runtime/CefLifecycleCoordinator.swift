@@ -222,6 +222,8 @@ final class CefLifecycleCoordinator {
 
     private static func isVisible(_ page: CefPage, in window: NSWindow) -> Bool {
         guard window.occlusionState.contains(.visible), window.isVisible, !window.isMiniaturized else { return false }
+        // Chromium's tab strip says which of its window's tabs is shown.
+        if page.isActiveChromiumTab == false { return false }
         if page.isOffscreen {
             guard !page.isHostViewHidden, let host = page.hostView else { return false }
             return host.window === window && !host.isHiddenOrHasHiddenAncestor
