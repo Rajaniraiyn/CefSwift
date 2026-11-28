@@ -372,7 +372,13 @@ extension SelfTest {
         // audible pages above were set up with a user gesture, which is
         // itself sent through DevTools.)
         let (shown, shownView) = await makePage("view-shown", hidden: false)
-        let shownBlockers = await shown.discardBlockers()
+        // A page still setting up or loading reports only `.notLoaded`
+        // (and asks DevTools nothing): wait for it to have loaded.
+        var shownBlockers: Set<CefPage.DiscardBlocker> = []
+        _ = await waitUntilAsync(timeout: .seconds(10)) {
+            shownBlockers = await shown.discardBlockers()
+            return !shownBlockers.contains(.notLoaded)
+        }
         check("discard blockers (view): a visible page is not asked of DevTools",
               shownBlockers == [.visible] && !shown.devTools.isAttached,
               detail: "\(shownBlockers), attached \(shown.devTools.isAttached)")

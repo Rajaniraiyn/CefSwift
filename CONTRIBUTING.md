@@ -26,7 +26,7 @@ The default build system links the helper-startup library without the
 Address Sanitizer runtime, so that one uses the native build system.
 
 The Command Line Tools are enough; only the Xcode example needs Xcode.
-CI's `command-line-tools` job builds, tests and bundles with the tools
+CI's `selftest` jobs build and bundle SelfTest (on main also the other examples), and `unit` tests on main, with the tools
 alone (`DEVELOPER_DIR=/Library/Developer/CommandLineTools`), so keep
 everything building that way. SwiftUI's macros need a plugin only Xcode
 ships, so the library and the examples use none:
@@ -99,6 +99,28 @@ keeps CEF in `Examples/Xcode/.cef/` (clone `Examples/.cef` there with
 `cp -Rc` to skip the download) and its derived data in
 `Examples/Xcode/build/`.
 
+## Templates
+
+`cefswift new` (and `swift package cef new`) writes a package from
+`Templates/<name>`: its files, with `__NAME__`, `__DISPLAY_NAME__`,
+`__BUNDLE_ID__` and `__CEFSWIFT_PACKAGE__` filled in, and the files its
+`template.json` copies from elsewhere in the checkout. The browser template
+copies the Browser example's core, eight of its features and three of its
+test files, so a change there changes the template too; a `replace` pair in
+`template.json` that no longer matches stops `cefswift new`. Its own
+`BrowserApp.swift` lists the features it keeps. Generate and bundle a
+template against your checkout to try it:
+
+```sh
+swift run cefswift new MyBrowser --output /tmp/MyBrowser --cefswift-path "$PWD"
+swift package --package-path /tmp/MyBrowser --allow-writing-to-package-directory \
+    --allow-network-connections all cef bundle --product MyBrowser --open
+```
+
+CI's `templates` job generates each template, builds and runs its tests,
+bundles it and launches it; its Xcode project is built with `xcodebuild`
+in the same job.
+
 ## Verify with SelfTest
 
 SelfTest checks CefSwift against the real Chromium runtime: windowed and
@@ -139,6 +161,14 @@ seen. CI runs it on every pull request. Add a check in
   it.
 - `SELFTEST_JSON=<path>` writes every result, each group's time and the
   skip counts as JSON.
+- CI runs the groups a change can affect (`Scripts/select-tests.py`, with
+  the mapping in `Scripts/test-impact.json`; `--explain <file>` says what
+  a file selects) and splits them between runners as `SELFTEST_ONLY`
+  lists. A new group needs an entry in `test-impact.json`, which CI
+  checks.
+- A check that needs its window on screen asks `SelfTest.isOnScreen(_:)`,
+  which brings the window forward and waits for it once before the check
+  skips.
 
 ## Measure idle footprint
 
@@ -212,13 +242,33 @@ loop.
 
 ## Check the documentation samples
 
-`Scripts/check-doc-samples.py` compiles every Swift block in `README.md`
-and `docs/*.md` against this checkout, for macOS 14; CI runs it. It does
-not read `CONTRIBUTING.md` or `Examples/README.md`. Run it after
+`Scripts/check-doc-samples.py` compiles every Swift block in `README.md`,
+`docs/*.md`, the website's page openings (`www/pages/`) and the agent
+skills (`skills/`) against this checkout, for macOS 14; CI runs it. It does
+not read `CONTRIBUTING.md` or `Examples/README.md`. Blocks that are files
+of one app start with their path (`// Sources/MyBrowser/TopBar.swift`) and
+compile together. Run it after
 changing public API or a sample. Names an app would define (`page`,
 `openTab`, …) come from stubs in the script; add one there when a sample
 needs it, never a stub of CefSwift API. A sample that needs a later macOS
 says so in a comment (`// macOS 15`).
+
+## Build the API reference
+
+Each public module has a DocC catalog (`Sources/<Module>/<Module>.docc`)
+with its landing page and topic groups; CefSwiftUI's also has the "Build
+a browser" article. The Swift Package Index builds them from `.spi.yml`,
+and CI's `xcode` job builds them on main. Building the reference uses
+`xcodebuild docbuild`, since the Command Line Tools do not ship `docc`;
+the library and apps build on every track without it:
+
+```sh
+xcodebuild docbuild -scheme CefKit -destination 'generic/platform=macOS' \
+    -derivedDataPath .build/docbuild
+```
+
+Add a new public type to its module's topic groups, so it is not left
+in "Other".
 
 ## Regenerate the C bridge
 

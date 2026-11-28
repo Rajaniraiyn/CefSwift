@@ -76,6 +76,7 @@ The runtime, page, window and profile APIs are `@MainActor`.
   - [Requests through Chromium's network stack](#requests-through-chromiums-network-stack)
   - [Site settings](#site-settings)
   - [Bookmarks, history and suggestions](#bookmarks-history-and-suggestions)
+  - [Zoom levels, search engines, browsing data and passwords](#zoom-levels-search-engines-browsing-data-and-passwords)
   - [Chromium's tabs: windows, tabs and groups](#chromiums-tabs-windows-tabs-and-groups)
   - [Restoring tabs and sessions](#restoring-tabs-and-sessions)
 - [Extensions](#extensions)
@@ -90,6 +91,7 @@ The runtime, page, window and profile APIs are `@MainActor`.
   - [Features that use the DevTools Protocol](#features-that-use-the-devtools-protocol)
   - [How the app names itself](#how-the-app-names-itself)
   - [Offscreen pages](#offscreen-pages)
+  - [Google sign-in](#google-sign-in)
   - [Differences that stay](#differences-that-stay)
 - [Serving your own content](#serving-your-own-content)
   - [Where a handler runs](#where-a-handler-runs)
@@ -3053,6 +3055,33 @@ one; close all connections too, or the page keeps going without
 asking. `resolveHost(_:)` uses the profile's DNS settings, Secure DNS
 included, and throws when the name does not resolve.
 
+### Clearing a site's data
+
+`clearSiteData(for:types:)` deletes what one site keeps in the profile:
+its cookies, `localStorage`, IndexedDB, Cache Storage, service workers,
+file systems, Shared Storage and Storage Buckets, or the
+`CefProfile.SiteDataTypes` asked for. Other sites keep theirs, and the
+HTTP cache, which Chromium does not keep per site, stays.
+
+```swift
+// "Forget this site"
+try await profile.clearSiteData(for: URL(string: "https://example.com")!)
+// Sign out of it, keeping its offline data
+try await profile.clearSiteData(for: URL(string: "https://example.com")!, types: [.cookies, .localStorage])
+```
+
+Only the address's scheme, host and port count. CEF has no call for this,
+so it runs the DevTools Protocol's `Storage.clearDataForOrigin` in one
+of the profile's live pages, whose `devTools` session attaches with no
+domain enabled (see [Features that use the DevTools
+Protocol](#features-that-use-the-devtools-protocol)); a discarded page is
+not restored for it, and a profile with no live page throws. Cookies are
+deleted for the origin's host: a cookie a parent domain set
+(`Domain=example.com`, seen from `www.example.com`) stays, as with
+`deleteCookies(for:named:)`. Clearing one site's cookie, `localStorage`,
+IndexedDB database and Cache Storage cache took 28 ms (CEF 158.0.6, M2,
+2026-11-28).
+
 ### Requests through Chromium's network stack
 
 A profile makes the app's own requests the way its pages make theirs:
@@ -3353,6 +3382,80 @@ The Browser example uses them for address-field suggestions
 page whose tiles come from `topSites()` and `bookmarks.recent()` through a
 `CefBridge` (`Features/StartPage`). It
 reads history when the menu bar opens, so at launch it starts no host.
+
+### Zoom levels, search engines, browsing data and passwords
+
+CefChromium also reaches what Chromium's settings pages change, for a
+browser's own settings screens:
+
+```swift
+let profile = CefProfile.default
+
+// Sites with a zoom level of their own (chrome://settings/content/zoomLevels)
+for site in try await profile.zoomLevels.sites() { print(site.host, site.percent) }
+try await profile.zoomLevels.remove(host: "example.com")
+
+// Search engines and the default (chrome://settings/searchEngines)
+let engines = try await profile.searchEngines.engines()
+let current = try await profile.searchEngines.defaultEngine()
+
+// "Delete browsing data", no page needed
+try await profile.browsingData.clear([.cookiesAndSiteData, .cache], in: .lastHour)
+
+// The password manager (chrome://password-manager)
+let saved = try await profile.passwords.list()
+try await profile.passwords.add(url: URL(string: "https://example.com")!, username: "me", password: "…")
+```
+
+| API | Chromium's service | Host |
+|---|---|---|
+| `zoomLevels` | The zoom-levels messages of `chrome://settings`' site-settings handler (`fetchZoomLevels`, `removeZoomLevel`) | `chrome://settings` |
+| `searchEngines` | Its search-engines handler (`getCategorizedTemplateUrls`), read only | `chrome://settings` |
+| `browsingData` | Its clear-browsing-data handler (`clearBrowsingData`), Chromium's `BrowsingDataRemover` | `chrome://settings` |
+| `passwords` | `chrome.passwordsPrivate` | `chrome://password-manager` |
+
+These are WebUI message handlers rather than Mojo interfaces: the service
+host defines `cr.webUIResponse` and `cr.webUIListenerCallback`, which the
+handlers call back. Several of them stop the browser process with a
+`CHECK` when given a value they do not know (an unknown content-setting
+type, a deletion preference), so CefChromium sends only values built from
+its own enums or read back from Chromium.
+
+Some calls work only from a page in a window that shows, and are left out:
+
+| Left out | From a hidden service host (CEF 158.0.6) |
+|---|---|
+| Choosing the default search engine (`setDefaultSearchEngine`) | Ended the browser process (a `CHECK`) |
+| Clearing history and the download list through `clearBrowsingData` | Ended the browser process; `profile.history.remove(_:)` removes history |
+| The 15-minute time range (Chromium's iOS one) | Ended the browser process |
+| A password itself (`requestPlaintextPassword`) | Asks the user to authenticate with macOS, and never answered in 120 s |
+| Clearing one site group (`clearSiteGroupDataAndCookies`) | Ended the browser process given an origin instead of Chromium's grouping key |
+| Site permissions through the site-settings handler | Ended the browser process for an unknown type name; `profile.siteSettings` covers them through CEF |
+| Camera and microphone lists (`initializeCaptureDevices`) | Answered with empty lists in an app without camera and microphone access |
+
+All of them work from `chrome://settings` or `chrome://password-manager`
+shown in a Chrome-style window, where the user makes the choice.
+
+None is available in an incognito profile, whose settings Chromium shows
+in its original profile; the methods throw. A zoom level is saved by
+zooming a page on the site (`CefPage.zoomLevel`); the handler can only
+list and remove them. Removing one returns the site's open pages to the
+default zoom, and CefKit reads their `zoomLevel` back. `changes` on
+`zoomLevels`, `searchEngines` and `passwords` reports changes while their
+host runs. Alloy-style pages (`CefWebView`) do not use the password
+manager; Chrome-style pages fill and save with it.
+
+Measured with an AppKit probe on CEF 158.0.6 (M2, macOS 27.2.1, AC power,
+other builds running, 2026-11-29): the settings host's first call took
+1.1 to 2.1 s, starting the host; then warm calls, p50 / p95 of 20:
+
+| Call | p50 | p95 |
+|---|---|---|
+| `zoomLevels.sites()` | 0.5–0.9 ms | 1.4–2.4 ms |
+| `searchEngines.engines()` (5 engines) | 0.9–1.6 ms | 5–15 ms |
+| `passwords.list()` | 0.7–0.8 ms | 1.7–250 ms |
+| `browsingData.clear([.cookiesAndSiteData, .cache], in: .lastHour)` | 7–10 ms (one run each) | |
+| `passwords.add(…)` | 3.6 ms (one run) | |
 
 ### Chromium's tabs: windows, tabs and groups
 
@@ -3876,6 +3979,7 @@ measurement a page can make.
 | `evaluateJavaScript(_:userGesture: true)` | `Runtime.evaluate`, no domain | The gesture itself. |
 | `snapshot()` of a windowed page | `Page.captureScreenshot`, no domain | Nothing measured. An offscreen page's snapshot is the frame its view shows, with an open `<select>` list or date picker drawn in, and uses no protocol. |
 | `discard()`, `discardBlockers()` | `DOMDebugger.getEventListeners` on every frame's window, reached with `Runtime.evaluate`, `Page.getFrameTree` and `DOM` look-ups, and for a cross-site frame a session attached with `Target.attachToTarget` and detached again; no domain | Nothing measured; the page is about to be unloaded. |
+| `profile.clearSiteData(for:types:)` | `Storage.clearDataForOrigin` in one of the profile's live pages, no domain | Not measured; the page it runs in may be on another site. |
 | Offscreen accessibility actions | `Accessibility` for the length of one lookup; `DOM.focus`, `DOM.scrollIntoViewIfNeeded`; `Input.insertText` only for a field that takes no input-method text | Nothing measured. Only an assistive app's actions use it. |
 
 CefKit's internal services (tab discarding, and CefChromium's bookmarks,
@@ -3916,6 +4020,45 @@ browser window. `CefOffscreenViewInfo` carries these values; a custom
 itself at the page's frame rate (`.offscreen(frameRate:)`, 60 by
 default), so `requestAnimationFrame` runs as often as in a window.
 
+### Google sign-in
+
+Google refuses sign-in from browsers it takes for embedded ones, with
+"Couldn't sign you in: This browser or app may not be secure". CefSwift
+adds nothing to a Chrome-style page that a page can observe (above), and
+no preset passes a switch Google's check looks for: no
+`--enable-automation`, no debugging port, and `navigator.webdriver` is
+`false`.
+
+Measured with CEF 158.0.6 on 2026-11-28, without credentials, with the
+Compat example (`-url https://accounts.google.com/ -script
+Scripts/compat/google-signin.js`), which types an address into the
+identifier step and presses Next.
+
+| Host, preset | Identifier step |
+|---|---|
+| `CefWindow`, `.chrome` | Account lookup ("Couldn't find this account" for an address that has none) |
+| `CefWindow`, `Configuration()` | Same |
+| `CefWebView` windowed, `.embedded` | Same |
+| `CefWebView` offscreen, `.embedded` | Same |
+
+No host got the "may not be secure" page at the identifier step. After
+six tries in ten minutes from one address, Google asked every host for a
+CAPTCHA ("Type the text you hear or see"), as it does for any browser
+that signs in repeatedly. Without an account, the measurement stops
+before the password step, where Google can still refuse a browser; it
+was not reached. Not measured, but each changes what the sign-in page
+sees and so could change Google's answer:
+
+- A `.custom` user agent, which drops the client hints' versions, or one
+  that names another browser than the one running.
+- DevTools Protocol features attached to the page, such as
+  `CefPasskeyController` (`Debugger`, `Runtime`), and
+  `remoteDebuggingPort`.
+- Bridges or user scripts that change what the sign-in page reads.
+
+Sign in to Google in a Chrome-style page with none of them, on the
+`.chrome` preset.
+
 ### Differences that stay
 
 These come with CEF and Chromium as CefSwift uses them; no setting of
@@ -3927,7 +4070,9 @@ CefSwift's changes them, and some need a different Chromium build:
   returns `"probably"`. Adding them takes a CEF build with
   `proprietary_codecs` and the licenses that come with them.
 - **Google services**: no Google network voices for speech synthesis
-  (Chrome lists about 20 more), no Safe Browsing, sync or Google sign-in.
+  (Chrome lists about 20 more), no Safe Browsing, sync or Chrome's own
+  browser sign-in. Signing in to Google's sites is another matter; see
+  [Google sign-in](#google-sign-in).
 - **Alloy style** (`CefWebView`): CEF answers Chromium's media permission
   check with "allowed", so `navigator.mediaDevices.enumerateDevices()`
   lists every camera, microphone and speaker before the user grants

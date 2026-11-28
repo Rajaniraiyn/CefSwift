@@ -194,6 +194,7 @@ enum SelfTest {
         ("serviceLifetime", serviceLifetimeChecks),
         ("serviceHosts", serviceHostChecks),
         ("serviceCalls", serviceCallChecks),
+        ("settingsServices", settingsServiceChecks),
         // After the history checks: the pages these visit would crowd the
         // probe out of the most-visited tiles.
         ("nativeUI", nativeUIChecks),
@@ -211,6 +212,7 @@ enum SelfTest {
         ("operations", operationChecks),
         ("loading", loadingChecks),
         ("siteSettings", siteSettingsChecks),
+        ("siteData", siteDataChecks),
         ("processes", processChecks),
         ("pdf", pdfChecks),
         ("security", securityChecks),
@@ -291,6 +293,22 @@ enum SelfTest {
         _ = await waitUntil { page.state == .closed }
         view.removeFromSuperview()
     }
+
+    /// Whether `target` (the test window by default) is on screen, which
+    /// checks that need frames painted ask before they run. A window just
+    /// ordered in, or one of an app macOS has not activated yet, reports
+    /// itself occluded for a moment, as a hosted runner's often does: when
+    /// it is not visible, bring it forward and wait for it once, so only a
+    /// screen that stays locked or asleep makes the caller skip.
+    static func isOnScreen(_ target: NSWindow? = nil, timeout: Duration = .seconds(5)) async -> Bool {
+        let target = target ?? window!
+        if target.occlusionState.contains(.visible) { return true }
+        NSApp.activate()
+        target.orderFrontRegardless()
+        return await waitUntil(timeout: timeout) { target.occlusionState.contains(.visible) }
+    }
+
+    static let notOnScreen = "the test window is not visible (screen locked or asleep?)"
 
     static func waitUntil(timeout: Duration = .seconds(15), _ condition: () -> Bool) async -> Bool {
         let deadline = ContinuousClock.now + timeout
