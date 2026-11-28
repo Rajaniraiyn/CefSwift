@@ -117,7 +117,7 @@ extension CefPage {
             native.frame = parentView.bounds
             native.autoresizingMask = [.width, .height]
         }
-        parkedNativeView = nil
+        releaseParkedNativeView()
         hostView = parentView
         if let previous, previous !== parentView {
             (previous as? CefWindowedPageView)?.pageDidStopHosting(self)
