@@ -1,4 +1,5 @@
 import AppKit
+import CefChromium
 @_spi(Testing) import CefKit
 import CefSwiftUI
 import Darwin
@@ -10,6 +11,7 @@ import Darwin
 extension SelfTest {
     static func discardChecks() async {
         await windowDiscardChecks()
+        await chromeWindowDiscardChecks()
         await discardBlockerChecks()
         await viewDiscardBlockerChecks()
         await beforeUnloadBlockerChecks()
@@ -128,6 +130,60 @@ extension SelfTest {
               await waitUntil { pageWindow.isClosed && page.state == .closed })
     }
 
+    // MARK: Chromium-drawn windows
+
+    /// Background tabs of a window Chrome draws (`CefChromeWindow`) share
+    /// its NSWindow with the active tab: only Chromium's tab strip says
+    /// which tab is shown, and the background ones can be discarded.
+    static func chromeWindowDiscardChecks() async {
+        let window: CefChromeWindow
+        do {
+            window = try await CefChromeWindow.open(url: URL(string: "selftest://edge/tab.html?strip-front")!)
+        } catch {
+            return check("discard (chrome window): opens a window Chrome draws", false, detail: "\(error)")
+        }
+        _ = await waitUntil(timeout: .seconds(10)) { window.window != nil && window.activeTab?.page != nil }
+        var background: CefTab?
+        do {
+            background = try await window.openTab(URL(string: "selftest://edge/tab.html?strip-back")!, isActive: false)
+        } catch {
+            window.close()
+            return check("discard (chrome window): opens a background tab", false, detail: "\(error)")
+        }
+        guard let background, let front = window.activeTab, front !== background,
+              let backPage = background.page, let frontPage = front.page,
+              await allLoaded([frontPage, backPage], title: "tab")
+        else {
+            window.close()
+            return check("discard (chrome window): opens two tabs", false,
+                         detail: "tabs \(window.tabs.count), pages \(window.tabs.map { $0.page != nil })")
+        }
+        _ = await waitUntil { !frontPage.isLoading && !backPage.isLoading }
+        check("discard (chrome window): the background tab is hidden, the active one visible",
+              await waitUntil(timeout: .seconds(5)) { backPage.lifecycle == .hidden && frontPage.lifecycle.isVisible },
+              detail: "background \(backPage.lifecycle), active \(frontPage.lifecycle)")
+        await waitUntilDiscardable(backPage)
+        let backBlockers = await backPage.discardBlockers()
+        check("discard (chrome window): a background tab is not visible", !backBlockers.contains(.visible),
+              detail: "\(backBlockers)")
+        var frontError: CefPage.DiscardError?
+        do { try await frontPage.discard() } catch { frontError = error }
+        check("discard (chrome window): the active tab is refused", frontError == .blocked([.visible]) && !frontPage.isDiscarded,
+              detail: "\(String(describing: frontError))")
+        await expect("discard (chrome window): a background tab is discarded") {
+            try await backPage.discard()
+            return backPage.isDiscarded && backPage.state == .live
+        }
+        await expect("discard (chrome window): selecting the discarded tab restores it") {
+            try await background.select()
+            return await waitUntil { !backPage.isDiscarded && !backPage.isLoading && backPage.lifecycle.isVisible }
+        }
+        check("discard (chrome window): the tab shown before is hidden now",
+              await waitUntil(timeout: .seconds(5)) { frontPage.lifecycle == .hidden }, detail: "\(frontPage.lifecycle)")
+        window.close()
+        _ = await waitUntil(timeout: .seconds(10)) { window.isClosed && CefRuntime.shared.pages.allSatisfy { $0.state != .live } }
+    }
+
     // MARK: Blockers
 
     static func discardBlockerChecks() async {
@@ -243,6 +299,10 @@ extension SelfTest {
             let page = CefPage(url: URL(string: "selftest://edge/tab.html?\(name)")!)
             let view = hostWindowed(page)
             _ = await loaded(page, title: "tab")
+            // The load settles at on_load_end; CEF reports loading stopped
+            // (on_loading_state_change) just after, and until then the
+            // page counts as not loaded.
+            _ = await waitUntil { !page.isLoading }
             if let script {
                 // Playback starts only after a user gesture.
                 let reply = try? await page.evaluateJavaScript(script, userGesture: true)
