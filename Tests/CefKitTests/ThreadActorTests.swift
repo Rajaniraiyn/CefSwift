@@ -173,6 +173,25 @@ private actor ProbeActor {
         #expect(CefRuntime.EnergyPolicy.automatic.reducedOffscreenFrameRate == 30)
         #expect(CefRuntime.EnergyPolicy.disabled.reducedOffscreenFrameRate == nil)
         #expect(CefRuntime.EnergyPolicy(reducedOffscreenFrameRate: 0).reducedOffscreenFrameRate == 1)
+        #expect(CefRuntime.EnergyPolicy.automatic.idleMessageLoopInterval == .milliseconds(250))
+        #expect(CefRuntime.EnergyPolicy.disabled.idleMessageLoopInterval == nil)
+    }
+
+    /// The message loop looks for work 30 times a second while Chromium is
+    /// busy, and at the idle interval once it has been quiet for a while.
+    @MainActor @Test func messageLoopSlowsDownOnlyOnceQuiet() {
+        let pump = CefMessagePump()
+        let busy = CefMessagePump.busyInterval
+        let start = pump.lastBusy
+        let afterStartup = CefMessagePump.startupPeriod
+        #expect(pump.heartbeatInterval(now: start.addingTimeInterval(afterStartup + 5)) == busy)
+        pump.idleInterval = 0.25
+        // Start-up keeps the busy rate, however quiet.
+        #expect(pump.heartbeatInterval(now: start.addingTimeInterval(afterStartup / 2)) == busy)
+        #expect(pump.heartbeatInterval(now: start.addingTimeInterval(afterStartup)) == 0.25)
+        // Never faster than while busy.
+        pump.idleInterval = 0.001
+        #expect(pump.heartbeatInterval(now: start.addingTimeInterval(afterStartup + 5)) == busy)
     }
 
     @Test func lifecycleVisibility() {

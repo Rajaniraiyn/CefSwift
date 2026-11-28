@@ -127,9 +127,17 @@ extension CefRuntime.Configuration {
         policyPreferences.merging(preferences) { $1 }
     }
 
+    /// Turns off Chromium's sampling profiler (`ThreadProfiler`).
+    static let stackProfilerSwitch = "disable-stack-profiler"
+
     /// The switches the typed options add.
     var policySwitches: [String] {
-        var switches: [String] = []
+        // Chromium builds that are not Google Chrome sample the call
+        // stacks of the browser and of some helper processes from start-up
+        // on, for metrics that CEF never uploads (Chrome for Testing turns
+        // the profiler off for the same reason): about half a percent of a
+        // core with 16 tabs.
+        var switches: [String] = [Self.stackProfilerSwitch]
         if !runsComponentUpdater { switches.append("disable-component-update") }
         if privacy.hyperlinkAuditing == .disabled { switches.append("no-pings") }
         if authenticationPrompt == .delegate { switches.append(CefRuntime.AuthenticationPromptPolicy.delegateSwitch) }

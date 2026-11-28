@@ -42,21 +42,39 @@ extension CefRuntime {
     /// ``reducedOffscreenFrameRate`` frames a second: on an animated page that
     /// halves the CPU time a page takes at 60 frames a second. Hidden
     /// pages draw nothing in any case, and windows Chromium draws itself
-    /// keep the display's rate.
+    /// keep the display's rate. Whatever the conditions, an idle Chromium's
+    /// main-thread loop runs every ``idleMessageLoopInterval``.
     public struct EnergyPolicy: Sendable, Equatable {
         /// The highest frame rate offscreen pages draw at while energy is
         /// constrained; `nil` keeps each page's own rate.
         public var reducedOffscreenFrameRate: Int?
 
-        public init(reducedOffscreenFrameRate: Int? = 30) {
+        /// How often CefKit runs Chromium's main-thread loop once Chromium
+        /// has asked for no work for a quarter of a second; `nil` runs it
+        /// 30 times a second whatever Chromium is doing, as cefclient does.
+        ///
+        /// CEF does not report the timers Chromium's main thread sets for
+        /// itself, so CefKit looks for due work on its own: 30 times a
+        /// second while Chromium is busy, and once it has been quiet for a
+        /// quarter of a second, every `idleMessageLoopInterval` until it
+        /// next asks for work (input, a page, the network or another
+        /// process does). A timer of the main thread's own can then run up
+        /// to that much late. The default, a quarter of a second, wakes an
+        /// idle app about 4 times a second instead of 30.
+        public var idleMessageLoopInterval: Duration?
+
+        public init(reducedOffscreenFrameRate: Int? = 30, idleMessageLoopInterval: Duration? = .milliseconds(250)) {
             self.reducedOffscreenFrameRate = reducedOffscreenFrameRate.map { max($0, 1) }
+            self.idleMessageLoopInterval = idleMessageLoopInterval
         }
 
-        /// Reduces offscreen frame rates to 30 while energy is constrained.
+        /// Reduces offscreen frame rates to 30 while energy is constrained,
+        /// and runs an idle Chromium's main-thread loop 4 times a second.
         public static let automatic = CefRuntime.EnergyPolicy()
 
-        /// Leaves frame rates alone.
-        public static let disabled = CefRuntime.EnergyPolicy(reducedOffscreenFrameRate: nil)
+        /// Leaves frame rates alone, and runs Chromium's main-thread loop
+        /// 30 times a second.
+        public static let disabled = CefRuntime.EnergyPolicy(reducedOffscreenFrameRate: nil, idleMessageLoopInterval: nil)
     }
 }
 
