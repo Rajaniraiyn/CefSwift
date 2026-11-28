@@ -110,8 +110,8 @@ extension SelfTest {
             if reported != expected { print("NOTE offscreen geometry \(reported.text), window \(expected.text)") }
             return reported == expected
         }
-        if window.occlusionState.contains(.visible) {
-            let name = "compatibility: an offscreen page gets animation frames as a window does"
+        let name = "compatibility: an offscreen page gets animation frames as a window does"
+        if await isOnScreen() {
             let rate = (try? await page.evaluateJavaScript("""
                 new Promise(resolve => {
                   let frames = 0; const start = performance.now();
@@ -124,6 +124,8 @@ extension SelfTest {
             } else {
                 check(name, rate >= 50, detail: "\(rate) frames a second")
             }
+        } else {
+            skip(name, because: notOnScreen, .environment)
         }
         await closeHosted(page, view)
     }

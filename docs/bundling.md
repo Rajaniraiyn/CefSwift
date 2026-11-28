@@ -32,6 +32,7 @@ The two `--allow-…` options pre-approve the plugin's permissions: it writes
 
 | Subcommand | Does |
 |---|---|
+| `new <Name>` | Creates a package for a new app from a template. See [Starting from a template](#starting-from-a-template). |
 | `download` | Downloads the pinned CEF distribution into `.cef/`, verifies its size and SHA-1, extracts it and converts the framework to the versioned layout. Does nothing if it is already prepared. |
 | `bundle` | Builds the product, compiles the helper, then assembles and signs `<Name>.app`. Downloads CEF first if needed. See [What `bundle` puts in the app](#what-bundle-puts-in-the-app). |
 | `doctor <App.app>` | Inspects a built bundle and reports, per feature, whether it works and what is missing. See [cef doctor](#cef-doctor). |
@@ -69,6 +70,7 @@ Options of `bundle`:
 | `--flavor minimal\|standard` | `minimal` | Which CEF distribution to download. See [Flavors](#flavors). |
 | `--platform macosarm64\|macosx64` | The build machine's | Which architecture's CEF to bundle. It must be the architecture SwiftPM builds for, which is the one `swift package` runs as; anything else is an error. Run `arch -x86_64 swift package …` to bundle for Intel on Apple silicon. |
 | `--manifest <path>` | `CEF_VERSION.json` | A different CEF manifest. |
+| `--open` | Off | Opens the app once it is bundled. |
 
 `download` takes `--platform`, `--flavor` and `--manifest` as well, and
 `info` takes `--manifest`.
@@ -87,6 +89,90 @@ The plugin finds the product in the package graph, builds it, the helper
 and the helper's startup library with SwiftPM, and runs `cefswift` for the
 rest: it checks the settings before building, downloads CEF, then
 assembles and signs the bundle.
+
+### Starting from a template
+
+`cef new` writes a package for a new app, ready to bundle: `Package.swift`,
+its sources, `cefapp.json`, a `README.md` and a `.gitignore` that leaves out
+`.cef/` and `dist/`. Without a CefSwift checkout, a script fetches
+CefSwift, builds its `cefswift` tool and runs `cefswift new` in the current
+directory; then one command builds and opens the app:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Rajaniraiyn/CefSwift/main/Scripts/new-app.sh \
+    | sh -s -- MyBrowser --template browser
+cd MyBrowser && swift package --allow-writing-to-package-directory --allow-network-connections all \
+    cef bundle --product MyBrowser --open
+```
+
+In a package that already depends on CefSwift, or in a checkout of it,
+`swift package cef new <Name>` does the same, writing `<Name>/` inside the
+package (`--output` elsewhere, with `--allow-writing-to-directory <dir>`
+before `cef`).
+
+| Template | What it is |
+|---|---|
+| `browser` (the default) | A tabbed browser: the Browser example's core (Chromium's tabbed windows under a SwiftUI tab rail and toolbar, menus, settings, restoring windows) and its address bar with suggestions, bookmarks, history, start page, find bar, downloads, extensions and Memory Saver features, each a folder of `Features/`, with their unit tests. Needs macOS 15. |
+| `app` | An app shell: native sections that are web pages, the app's own content served from its resources at `app://content/`, and a JavaScript bridge to Swift. |
+| `minimal` | One window with one web page, on the `.embedded` configuration. |
+
+The browser template copies those files from `Examples/Sources/Browser`
+when it runs, so it is the example's code at the version it comes from;
+`Templates/browser/template.json` lists what it copies. Each template's
+app takes `-smoke YES` (the browser: `-screenshot <file.png>`) to check that
+it starts and loads a page.
+
+| Option | Default | Effect |
+|---|---|---|
+| `--template browser\|app\|minimal` | `browser` | Which template. |
+| `--output <dir>` | `<Name>` (`cefswift`: in the current directory; the plugin: in the package) | Where the package goes. It must not exist, or be empty. |
+| `--display-name <name>` | The name, split into words (`My Browser`) | `displayName` in cefapp.json. |
+| `--bundle-id <id>` | `com.example.<name>` | `bundleIdentifier` in cefapp.json. |
+| `--xcode` | Off | Also writes `<Name>.xcodeproj` and `CefSwift.xcconfig`: an app target on the same sources, set up as in [Xcode](#xcode). |
+| `--cefswift-version <1.2.3>` | The release the templates come from, when they come from a release tag | Depends on that release, up to the next minor version. |
+| `--cefswift-branch <name>` | | Depends on a branch of CefSwift's repository. |
+| `--cefswift-path <dir>` | The checkout the templates come from, when it is not at a release tag | Depends on a local checkout. |
+
+`<Name>` is the package, target and module name, so it must be a Swift
+identifier.
+
+### Without Xcode
+
+The `cef` command needs only the Command Line Tools
+(`xcode-select --install`): `swift build`, `swift test` and `swift package
+cef bundle` build, test and assemble an app with them alone, and CI checks
+that on every pull request. Two SwiftUI features are macros whose plugin
+(`SwiftUIMacros`) Apple ships only with Xcode, so code built with the tools
+alone avoids them:
+
+- `@Entry`, `#Preview` and `@Previewable`, in every SDK: write an
+  `EnvironmentKey` out instead of `@Entry`, and leave previews to Xcode.
+- `@State`, with the macOS 27 SDK of the Command Line Tools 27.2: that SDK
+  declares a `State` macro beside the property wrapper, and `@State`
+  resolves to the macro (`external macro implementation type
+  'SwiftUIMacros.StateMacro' could not be found for macro 'State()'`).
+  `@StateObject`, `@Binding`, `@Environment` and `@FocusState` are
+  unaffected. Either build against the tools' macOS 26 SDK,
+
+  ```sh
+  export SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.sdk
+  ```
+
+  or name the property wrapper through an alias, which is what CefSwift
+  and its examples do; it is the same `State` type at run time:
+
+  ```swift
+  // Anywhere in the target: the property wrapper under another name.
+  typealias ViewState = SwiftUI.State
+
+  struct ContentView: View {
+      @ViewState private var page = CefPage(url: URL(string: "https://example.com")!)
+      var body: some View { CefWebView(page) }
+  }
+  ```
+
+  No release of the Command Line Tools ships the plugin yet (27.2 does
+  not); once one does, `@State` works again and the alias can go.
 
 ## Xcode
 
@@ -353,7 +439,8 @@ build.
   allows no files, and then in the build directory: on the Mac that built
   the app it works, elsewhere it stops the app. A target of your own that
   loads resources and is built that way should look in
-  `Bundle.main.resourceURL` first, as CefSwift's do.
+  `Bundle.main.resourceURL` first, as CefSwift's and the examples' do;
+  `cef doctor` warns when the app's binaries have that `Bundle.module`.
 - Each dynamic library and framework the executable loads through `@rpath`
   from the build directory, such as a `.dynamic` library product of a
   dependency, and the ones those load. They go in `Contents/Frameworks/`.
@@ -818,7 +905,7 @@ Other features:
 | Feature | Needs |
 |---|---|
 | Safe storage in the keychain (`keychainItem`, by default "<bundle identifier> Safe Storage") | A team signature: `.automatic` picks the keychain then. Ad hoc builds use `--use-mock-keychain`. See [Keychain access](guide.md#keychain-access). |
-| Chromium's profile passkeys with Touch ID | Not available with CEF 156: Chromium checks for the keychain access group `.org.chromium.Chromium.webauthn`, compiled in from Chromium's branding with an empty team identifier, and a provisioning profile authorizes only groups that start with a team identifier. CefPasskeys' `CefPasskeyController` with `.app(CefKeychainPasskeyStore())` verifies the user with Touch ID instead. |
+| Chromium's profile passkeys with Touch ID | Not available with CEF 158: Chromium checks for the keychain access group `.org.chromium.Chromium.webauthn`, compiled in from Chromium's branding with an empty team identifier, and a provisioning profile authorizes only groups that start with a team identifier. CefPasskeys' `CefPasskeyController` with `.app(CefKeychainPasskeyStore())` verifies the user with Touch ID instead. |
 | `CefKeychainPasskeyStore` (CefPasskeys) | A team signature with a provisioning profile, which gives the app the `com.apple.application-identifier` entitlement the data protection keychain needs. Ad hoc builds get `errSecMissingEntitlement` (-34018). |
 | Screen sharing (`getDisplayMedia`) | Nothing in the bundle; macOS asks the user for Screen Recording permission. |
 | Notifications | Nothing: by default Chromium shows pages' notifications in its own popups and never asks macOS. With `services.systemNotifications = .automatic`, macOS asks the user at the first launch, for the app and for the Alerts helper, which gets `NSUserNotificationAlertStyle`. See [System notifications](guide.md#system-notifications). |
@@ -950,6 +1037,7 @@ line at start-up naming what the signature leaves out. See
 | Xcode: "This build is for arm64 and x86_64, but CEF's distributions hold one architecture each" | A Release build's default `ARCHS` | `ARCHS = $(NATIVE_ARCH_ACTUAL)` ([Universal apps](#universal-apps)). |
 | Xcode: "The app lacks the entitlement com.apple.security.cs.disable-library-validation" | A Release build signed ad hoc keeps the hardened runtime | Sign with a team, or set `RUNTIME_EXCEPTION_DISABLE_LIBRARY_VALIDATION = YES` until then ([Signing in Xcode](#signing-in-xcode)). |
 | `dyld: Library not loaded: @rpath/MyApp.debug.dylib … different Team IDs` | An ad hoc, hardened Debug build (hardened runtime forced on) | As above, or leave `ENABLE_HARDENED_RUNTIME` to Xcode for ad hoc Debug builds. |
+| Without Xcode: `external macro implementation type 'SwiftUIMacros.StateMacro' could not be found for macro 'State()'` (or `EntryMacro`, `PreviewMacro`) | SwiftUI macros, whose plugin only Xcode ships; the tools' macOS 27 SDK makes `@State` one | `SDKROOT=…/MacOSX26.sdk`, or the `ViewState` alias; `EnvironmentKey` for `@Entry` ([Without Xcode](#without-xcode)). |
 | A SwiftUI preview of a view with a `CefWebView` shows a globe | Previews cannot start Chromium | Expected: run the app to see the page ([Debugging and previews](#debugging-and-previews)). |
 
 ## Flavors

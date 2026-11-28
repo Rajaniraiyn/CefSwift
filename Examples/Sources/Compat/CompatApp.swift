@@ -25,6 +25,10 @@ import CefPasskeys
 ///   `autoplay-policy=no-user-gesture-required`.
 /// - `-printValue <script>`: evaluates the script when the time is up,
 ///   awaiting a promise, and prints `compat value <JSON>`.
+/// - `-script <path.js>`: a script evaluated in the page when the time is
+///   up, before the screenshot; its result is printed as `compat script
+///   <result>`. For pages that need a step, such as typing an address
+///   into a sign-in form.
 ///
 /// It prints `compat window <number>` once the window is up and
 /// `compat done` before quitting.
@@ -149,6 +153,15 @@ enum CompatApp {
         }
         let wait = defaults.double(forKey: "wait")
         try? await Task.sleep(for: .seconds(wait > 0 ? wait : 12))
+        if let path = defaults.string(forKey: "script"),
+           let source = try? String(contentsOfFile: path, encoding: .utf8) {
+            do {
+                let result = try await page.evaluateJavaScript(source, timeout: .seconds(60))
+                print("compat script \(result.stringValue ?? result.text)")
+            } catch {
+                print("compat script failed: \(error)")
+            }
+        }
         if let path = defaults.string(forKey: "capture"),
            let number = (window ?? pageWindow?.window)?.windowNumber {
             let capture = Process()
