@@ -192,6 +192,12 @@ At most four macOS jobs run at a time.
   build launched with `-smoke YES`, and `cef doctor` on the exported app.
   It is not a required check: release tags and CEF updates wait for `ci`
   only.
+- `templates`, on `main` and dispatched runs, after `unit`: generates each
+  `cefswift new` template (`Templates/`) against the checkout, runs the
+  browser template's unit tests, bundles each, runs `cef doctor` and
+  launches it, then builds and launches the browser template's Xcode
+  project. It catches a Browser example change that breaks the browser
+  template, which copies its code. Not a required check.
 - `report` (Ubuntu): when `ci` or `xcode` fails on `main`, the run summary
   names the commits since `main` was last green; when `ci` fails for a CEF
   update pull request, a comment on it says so.
