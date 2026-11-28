@@ -94,6 +94,7 @@
     "protectedMedia": [],
     "systemMedia": [],
     "videoRoutes": [],
+    "fairPlay": [],
     "systemEngine": [
       "Examples/Sources/SystemEngine/*"
     ],

@@ -55,10 +55,10 @@ private final class FairPlayDemoModel: CefFairPlayDelegate {
 }
 
 private struct FairPlayDemoView: View {
-    @State private var page = CefPage(url: FairPlayDemo.page.url)
-    @State private var origin = ""
-    @State private var events: [String] = []
-    @State private var origins: [String] = []
+    @ViewState private var page = CefPage(url: FairPlayDemo.page.url)
+    @ViewState private var origin = ""
+    @ViewState private var events: [String] = []
+    @ViewState private var origins: [String] = []
     private let model = FairPlayDemoModel.shared
 
     var body: some View {
