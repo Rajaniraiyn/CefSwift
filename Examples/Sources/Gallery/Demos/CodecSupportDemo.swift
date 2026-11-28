@@ -17,7 +17,7 @@ struct CodecSupportDemo: Demo {
 }
 
 private struct CodecSupportDemoView: View {
-    @State private var page = CefPage(url: CodecSupportDemo.page.url)
+    @ViewState private var page = CefPage(url: CodecSupportDemo.page.url)
 
     var body: some View {
         CefWebView(page)
