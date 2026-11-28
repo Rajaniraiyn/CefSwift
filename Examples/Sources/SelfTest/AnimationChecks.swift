@@ -27,8 +27,8 @@ extension SelfTest {
                 continue
             }
             defer { stage.close() }
-            guard stage.window.occlusionState.contains(.visible) else {
-                skip("animation (\(kind.label))", because: "the test window is not visible (screen locked or asleep?)", .environment)
+            guard await isOnScreen(stage.window) else {
+                skip("animation (\(kind.label))", because: notOnScreen, .environment)
                 continue
             }
             // A spring on the page's width: the page ends at the view's size.
@@ -112,8 +112,8 @@ extension SelfTest {
             return
         }
         defer { stage.close() }
-        guard stage.window.occlusionState.contains(.visible) else {
-            skip("animation (offscreen page size)", because: "the test window is not visible", .environment)
+        guard await isOnScreen(stage.window) else {
+            skip("animation (offscreen page size)", because: notOnScreen, .environment)
             return
         }
         // A thumbnail: laid out at 1200×800, shown at 300×400 fitted.

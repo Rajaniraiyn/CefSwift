@@ -244,7 +244,7 @@ extension CefPage {
         guard isEmbeddedView, let native = nativeView else { return false }
         // Closing finishes when the view is gone.
         isChromiumBrowserClosing = true
-        parkedNativeView = nil
+        releaseParkedNativeView()
         DispatchQueue.main.async { native.removeFromSuperview() }
         return true
     }
@@ -345,7 +345,7 @@ extension CefPage {
     func handleClosed() {
         guard state != .closed else { return }
         hideTooltip()
-        parkedNativeView = nil
+        releaseParkedNativeView()
         if discardPhase == .closing {
             pageDidCloseForDiscard()
             return

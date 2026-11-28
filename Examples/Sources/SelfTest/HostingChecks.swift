@@ -13,8 +13,8 @@ extension SelfTest {
 
     private static func windowedTouchChecks() async {
         let name = "hosting: a windowed page receives a touch sequence at the requested coordinates"
-        guard window.occlusionState.contains(.visible) else {
-            skip(name, because: "the test window is not visible (screen locked or asleep?)", .environment)
+        guard await isOnScreen() else {
+            skip(name, because: notOnScreen, .environment)
             return
         }
 
@@ -102,7 +102,7 @@ extension SelfTest {
         check("hosting: offscreen transfer — the old view does not resize it",
               await innerSize() == secondSize, detail: await innerSize())
 
-        if window.occlusionState.contains(.visible) {
+        if await isOnScreen() {
             let painted = await waitUntil { second.layer?.sublayers?.first?.contents != nil }
             // The first frame at the new size can trail the transfer on a
             // slow machine: take snapshots until one has it.
@@ -120,7 +120,7 @@ extension SelfTest {
                   detail: "painted \(painted), image \(image.map { "\($0.pixelsWide)x\($0.pixelsHigh)" } ?? "none")")
         } else {
             skip("hosting: offscreen transfer — frames reach the new view, in full",
-                 because: "the test window is not visible (screen locked or asleep?)", .environment)
+                 because: notOnScreen, .environment)
         }
 
         // Input: a click in the new view reaches the page at its point;

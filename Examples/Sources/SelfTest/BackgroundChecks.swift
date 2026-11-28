@@ -142,8 +142,8 @@ extension SelfTest {
         check("background (\(label)): the view behind the page is the white canvas",
               pixel(of: view.layer?.backgroundColor)?.isOpaqueWhite == true,
               detail: "\(String(describing: pixel(of: view.layer?.backgroundColor)))")
-        guard await loaded(page), window.occlusionState.contains(.visible) else {
-            return skip("background (\(label))", because: "the test window is not visible", .environment)
+        guard await loaded(page), await isOnScreen() else {
+            return skip("background (\(label))", because: notOnScreen, .environment)
         }
         _ = await waitUntil { offscreenCorner(view).surface != nil }
         check("background (\(label)): an unstyled page is opaque white",
@@ -192,9 +192,9 @@ extension SelfTest {
         configuration.drawsBackground = false
         let page = CefPage(url: transparentPage, configuration: configuration)
         let view = hostOffscreen(page)
-        guard await loaded(page), window.occlusionState.contains(.visible) else {
+        guard await loaded(page), await isOnScreen() else {
             await closeHosted(page, view)
-            return skip("background (transparent)", because: "the test window is not visible", .environment)
+            return skip("background (transparent)", because: notOnScreen, .environment)
         }
         check("background (offscreen, drawsBackground off): the page is see-through, the view too",
               await waitUntil(timeout: .seconds(5)) {

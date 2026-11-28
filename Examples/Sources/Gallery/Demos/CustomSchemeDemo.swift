@@ -17,8 +17,8 @@ struct CustomSchemeDemo: Demo {
 }
 
 private struct CustomSchemeView: View {
-    @State private var site = SiteHandler()
-    @State private var page: CefPage?
+    @ViewState private var site = SiteHandler()
+    @ViewState private var page: CefPage?
 
     var body: some View {
         HSplitView {
@@ -48,7 +48,7 @@ private struct CustomSchemeView: View {
 private final class SiteHandler: CefSchemeHandler {
     private(set) var requests: [String] = []
     @ObservationIgnored private let files = CefDirectorySchemeHandler(
-        directory: Bundle.module.url(forResource: "Site", withExtension: nil)!)
+        directory: Bundle.gallery.url(forResource: "Site", withExtension: nil)!)
 
     func response(for request: CefSchemeRequest) async -> CefSchemeResponse {
         let response = await files.response(for: request)
