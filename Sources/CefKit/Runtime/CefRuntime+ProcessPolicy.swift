@@ -55,11 +55,11 @@ extension CefRuntime {
     public enum SavedFrames: Sendable, Equatable {
         /// Chromium's choice: up to 10 frames, the visible ones included,
         /// fewer as memory runs short (`ScalableFrameEviction`). Measured
-        /// with 16 tabs, the GPU process held 294 MiB.
+        /// with 16 tabs, the GPU process held 298 MiB.
         case automatic
         /// At most 5 frames, the visible ones included, and fewer as
         /// memory runs short: the four pages last hidden come back at once.
-        /// Measured with 16 tabs, the GPU process held 206 MiB. The default.
+        /// Measured with 16 tabs, the GPU process held 207 MiB. The default.
         case limited
 
         /// Chromium's feature that scales the limit with available memory.

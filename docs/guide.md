@@ -1384,6 +1384,19 @@ CefRuntime.shared.energyPolicy = CefRuntime.EnergyPolicy(reducedOffscreenFrameRa
 Windowed and Chrome-style pages draw at the display's rate in any
 case.
 
+The policy also sets how often CefKit runs Chromium's main-thread loop
+while Chromium is idle. CEF reports the work other threads and processes
+post, but not the timers Chromium's main thread sets for itself, so CefKit
+looks for due work on its own: 30 times a second for a quarter of a
+second after each request, then every `idleMessageLoopInterval` (250 ms
+by default) until the next one. A timer of Chromium's main thread that
+comes due while it is idle runs up to that much late; input, pages and
+the network are not delayed. `nil` keeps 30 times a second throughout:
+
+```swift
+CefRuntime.shared.energyPolicy.idleMessageLoopInterval = nil
+```
+
 ## Processes
 
 `CefRuntime.shared.taskManager` is Chromium's task manager: an `@Observable`
@@ -4268,6 +4281,12 @@ with `dlopen` ([bundling](bundling.md#xcode)).
 | First-run and default-browser prompts | On | Off | Off |
 | Spare renderer (`processPolicy`) | `.automatic` | `.onDemand` | `.automatic` |
 | Session cookies across launches | Off | Off | On |
+| Frames kept for hidden pages (`savedFrames`) | `.limited` | `.limited` | `.limited` |
+
+Every configuration also turns off Chromium's sampling profiler
+(`--disable-stack-profiler`), which builds without Google Chrome's
+branding run in the browser and some helpers for metrics that CEF never
+uploads.
 
 ### Process policy
 
@@ -4289,6 +4308,19 @@ driver crash cannot end the app. The
 [design notes](design-notes.md#memory-settings-measured-and-not-used) list
 the switches measured and not used.
 
+`savedFrames` decides how many hidden pages keep their last frame in the
+GPU process, so that selecting a tab again shows it at once. Each frame
+holds the tiles its renderer drew, about a window's worth of pixels
+(18 MiB for a 1200 × 1000 window at 2x). Every preset uses `.limited`, at
+most 5 frames, the visible ones included, as Chrome ends up keeping;
+`.automatic` is Chromium's own limit of up to 10 while memory is
+plentiful. A tab hidden before the last four shows a frame or two later,
+once its renderer has drawn again.
+
+```swift
+configuration.savedFrames = .automatic
+```
+
 ### Tuning a browser
 
 A browser's footprint is its tabs: each site gets a renderer, and a tab
@@ -4297,22 +4329,26 @@ in the background keeps its memory until it is discarded.
 measure the Browser example beside Chrome and Helium on an 8 GB M2; there:
 
 - **Discard background tabs.** It is the one setting that changes the
-  figure by more than a few percent: with 10 tabs, 843 MiB becomes
-  355 MiB once the 9 background tabs are discarded, and with 16 tabs,
-  1,076 MiB becomes 371 MiB, about 47 MiB a tab, a quarter of it in the GPU
-  process. Discard after a while hidden and when macOS reports memory
-  pressure, as the Browser example's Memory Saver does
-  ([Discarding pages](#discarding-pages)). In Chromium's tabbed windows
-  (`CefChromeWindow`) CefKit currently reports background tabs as visible
-  and `discard()` refuses them with `.visible`, so such a policy does not
-  act on them yet; Chromium's own discarding does.
+  figure by more than a few percent: with 10 tabs, 756 MiB becomes
+  359 MiB once `discard()` has freed the 9 background tabs, and with 16
+  tabs, 986 MiB becomes 374 MiB, about 41 MiB a tab. Discard after a
+  while hidden and when macOS reports memory pressure, as the Browser
+  example's Memory Saver does ([Discarding pages](#discarding-pages));
+  background tabs of Chromium's tabbed windows (`CefChromeWindow`) are
+  `.hidden` and can be discarded.
+- **`savedFrames`** decides how many hidden tabs keep their tiles in the
+  GPU process: the default `.limited` held 207 MiB there with 16 tabs,
+  Chromium's `.automatic` 298 MiB ([Process policy](#process-policy)).
 - **`processPolicy`** saves a process or two, not tabs:
   `.onDemand` 11 MiB and one process with 1 tab, 38 MiB with 10;
   `.minimal` 20 MiB and two processes with 1 tab, 45 MiB with 10
   ([Process policy](#process-policy) lists what each costs). Launch time
   did not change measurably.
-- **Idle CPU** grows with tabs: 1.6 % of one core with 1 tab, 5.4 % with
-  16, against 1.2 % for Chrome with 16 (not measured after discarding).
+- **Idle CPU** grows with tabs: 0.7 % of one core with 1 tab, 4.6 % with
+  16, most of it each renderer's garbage collection half a minute after
+  its page loaded, against 1.2 % for Chrome with 16. Keep
+  `energyPolicy.idleMessageLoopInterval` at its default: 30 looks a
+  second instead cost the idle browser process about 0.5 % of a core.
 
 ## Known limits
 

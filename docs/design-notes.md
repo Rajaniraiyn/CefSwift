@@ -756,7 +756,8 @@ Google Chrome itself was not run, because its first launch installs
 Google's updater as a launch agent; Chrome for Testing is the same
 Chromium version without it.
 
-**Where the Browser example loses.**
+**Where the Browser example lost**, in this run (the next section has
+what was done about each, and the figures since):
 
 - *Idle CPU with many tabs*: 5.4 % of a core with 16 tabs, against 1.2 %
   for Chrome and 2.2 % for Helium. With one tab it is 1.6 %.
@@ -766,15 +767,13 @@ Chromium version without it.
   to the background tabs. Helium shows the same growth (155, 270, 278).
 - *16 tabs*: 1,076 MiB against Chrome's 992 MiB, though with 13 fewer
   processes. With 10 tabs it is 21 MiB below Chrome.
-- *Discarding through CefKit does not reach these tabs.* In a
-  `CefChromeWindow`, CefKit reports a background tab's `lifecycle` as
-  `.passive` or `.active`, and `CefPage.discard()` refuses it with
-  `.blocked([.visible])`, though Chromium lists the same tab as hidden and
-  discards it through `chrome://discards`. The Browser example's Memory
-  Saver (`Features/TabDiscarding`) acts only on `.hidden` tabs, so in this
-  build it never puts a background tab to sleep. The discarded figures
-  above come from Chromium's own discarding; SelfTest's discard checks
-  cover `CefWindow` only.
+- *Discarding through CefKit did not reach these tabs.* In a
+  `CefChromeWindow`, CefKit reported a background tab's `lifecycle` as
+  `.passive` or `.active`, and `CefPage.discard()` refused it with
+  `.blocked([.visible])`, though Chromium lists the same tab as hidden.
+  The discarded figures above come from Chromium's own discarding
+  (`chrome://discards`). CefChromium now tells CefKit which tab its tab
+  strip shows, and `discard()` frees every background tab.
 - *Launch*: 595 ms to first paint on relaunch against Chrome's 560 ms;
   within the spread of Helium's.
 
@@ -797,6 +796,99 @@ median of three):
 The spare renderer `.automatic` keeps is 11 MiB here, and `.minimal`'s
 network service in the app's process another 9 MiB. Launch time did not
 change measurably (relaunch 609 and 582 ms, against 595 ms).
+
+### Idle CPU and the GPU process, measured again
+
+Measured later the same day on the same Mac by the same method, the
+Browser example alone (Chrome and Helium were not changed, so their
+figures above stand), bundled with the Command Line Tools 27.2 against
+the macOS 27.2 SDK; raw JSON in
+[`Scripts/bench/results/2026-11-29-m2-8gb-idle.json`](../Scripts/bench/results/2026-11-29-m2-8gb-idle.json).
+*Before* is the build with background tabs of a `CefChromeWindow`
+reported hidden (so `discard()`, not `chrome://discards`, frees them);
+*after* adds the four changes below. `bench.py` now also records each
+process's CPU time.
+
+| | Before | After | Chrome for Testing |
+|---|---|---|---|
+| Idle CPU, 1 tab | 1.3 % | 0.7 % | 0.4 % |
+| Idle CPU, 16 tabs | 5.3 % (4.9–5.5) | 4.6 % (4.1–4.8) | 1.2 % |
+| … of it the browser process | 0.98 % | 0.65 % | |
+| … of it renderers | 4.11 % | 3.85 % | |
+| GPU process, 10 tabs | 290 MiB | 199 MiB | 177 MiB |
+| GPU process, 16 tabs | 298 MiB | 207 MiB | 98 MiB |
+| 10 tabs | 843 MiB | 756 MiB (751–761) | 864 MiB |
+| 10 tabs, background tabs discarded | 376 MiB | 359 MiB (357–383) | 736 MiB |
+| 16 tabs | 1,072 MiB | 986 MiB (976–1,004) | 992 MiB |
+| 16 tabs, background tabs discarded | 397 MiB | 374 MiB (373–401) | 862 MiB |
+
+What changed, each measured on its own first:
+
+- **Chromium's main-thread loop ran 30 times a second, always.** CEF's
+  external message pump reports work that other threads and processes
+  post, but not the timers Chromium's main thread sets for itself (in an
+  idle browser, `on_schedule_message_pump_work` came 0.4 to 6 times a
+  second, never with a delay), so `CefMessagePump` looked for due work
+  every 1/30 s whatever Chromium was doing, as cefclient does; each look
+  runs CEF's loop, which keeps going for up to 10 ms while a task is due
+  within that time. It now looks 30 times a second for 10 s after start
+  and for a quarter of a second after each request, and otherwise every
+  `EnergyPolicy.idleMessageLoopInterval` (250 ms; `nil` restores 30 a
+  second): the browser process's idle CPU went from 0.9 to 0.4 % with
+  1 tab.
+- **Chromium's sampling profiler ran.** Builds without Google Chrome's
+  branding start the `ThreadProfiler` for metrics CEF never uploads;
+  Chrome for Testing turns it off. With 16 tabs, 6 of the 24 processes
+  ran it (`--start-stack-profiler`), and a 25 s trace had 140 ms of
+  sampling in renderers, about half a percent of a core. Every
+  configuration now passes `--disable-stack-profiler`.
+- **Hidden tabs kept their tiles.** Each hidden tab whose last frame
+  Chromium keeps for a fast switch back holds the tiles its renderer
+  drew: 18.5 MiB each in a 1200 × 1029 window (four 2,400 × 475 GPU
+  raster tiles, `cc/tile_memory` in the renderer, IOSurfaces in the GPU
+  process). Chromium keeps up to 10 frames while memory is plentiful
+  (`ScalableFrameEviction`), so 9 hidden tabs held 166 MiB; Chrome for
+  Testing's evictor held 5, mostly small WebUI popups, and one hidden
+  tab's tiles. `Configuration.savedFrames = .limited`, the default,
+  turns the scaling off: 5 frames, 4 hidden tabs' tiles. The GPU process
+  went from 298 to 207 MiB with 16 tabs; `.automatic` restores
+  Chromium's choice.
+- **The `chrome://discards` service host outlived the tabs it freed.**
+  `discard()` and `discardBlockers()` kept its renderer, 17 MiB, for the
+  service hosts' 30 s idle timeout; it now closes 3 s after the last
+  call: 16 discarded tabs went from 397 to 374 MiB.
+
+Checked and found as Chrome has it: background tabs are hidden in
+Chromium (`document.visibilityState`, `chrome://discards`), their
+renderers run at background priority, and their views are detached from
+the window; the GPU process's swap chain is the same 56.5 MiB as
+Chrome's; CefKit's own main-thread work outside Chromium's loop
+(window layout, observers) is a few milliseconds a minute.
+
+**Still behind Chrome.**
+
+- *Renderers' idle CPU with many tabs.* About 29 s after its page
+  loads, each renderer runs a V8 memory-reducer GC (`MemoryReducer`,
+  incremental marking), 35 to 80 ms; Chrome's renderers do the same for
+  a visible tab (both show it with 1 tab), but in this benchmark Chrome
+  for Testing's background tabs showed none in the same window, and the
+  Browser example's 16 tabs, which load within 6 s, all fall in the
+  30 s it measures: 3.9 % of the 4.6 %. Showing each tab once, as the
+  script does for Chrome, moves the burst but does not remove it. Why
+  Chrome's hidden renderers skip it is not known yet. Over the two
+  minutes after, the Browser example idles at 0.7 to 1.5 % against
+  Chrome's 0.2 %.
+- *GPU process*: 111 MiB with 1 tab against Chrome's 60, of which
+  25 MiB is the display compositor's own resource pool
+  (`cc/resource_memory`), which Chrome's dump does not show; and 4
+  hidden tabs' tiles at 16 tabs against Chrome's 1.
+- *Launch*: unchanged within the noise. Relaunch to first paint, ten
+  launches of each build taken in turn: 627 ms (589–661) after, 616 ms
+  (468–661) before, against Chrome's 560 ms. The before build reached a
+  faster mode (below 540 ms) in 4 of its 10 launches and the after build
+  in none, which ten launches cannot tell from chance. Nothing in the
+  changes runs before the first page paints except the switches: the
+  message loop keeps its 30 looks a second for the first 10 s.
 
 ## Locale packs, SwiftShader and component updates
 
