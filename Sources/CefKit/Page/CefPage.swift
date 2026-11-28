@@ -283,6 +283,17 @@ public final class CefPage: Identifiable {
     /// a `CefWebView` leaves the hierarchy, is kept here until a host shows
     /// it again or the page closes.
     @ObservationIgnored var parkedNativeView: NSView?
+
+    /// Lets go of the parked native view. Releasing the last reference to
+    /// a windowed page's view can close the Chromium page at once, which
+    /// calls back into ``handleClosed()``, and that lets go of the view as
+    /// well: the property is cleared before the view goes, so the two never
+    /// overlap (an exclusivity violation).
+    func releaseParkedNativeView() {
+        let parked = parkedNativeView
+        parkedNativeView = nil
+        withExtendedLifetime(parked) {}
+    }
     /// Whether the Chromium page is closing: its view must then go, for
     /// the close to finish, and is not kept.
     @ObservationIgnored var isChromiumBrowserClosing = false
@@ -293,6 +304,16 @@ public final class CefPage: Identifiable {
     /// view, and the responder to give focus back to when it shows it.
     @ObservationIgnored var lifecycleHidNativeView = false
     @ObservationIgnored weak var responderBeforeLifecycleHide: NSResponder?
+    /// Whether the page is its window's active tab in Chromium's tab strip,
+    /// for a tab of a tabbed window Chromium draws; `nil` for any other
+    /// page. CefChromium sets it from the tab strip. Every tab of such a
+    /// window has the window's content view as its CEF window handle,
+    /// so its views cannot tell a background tab from the one shown.
+    @ObservationIgnored package var isActiveChromiumTab: Bool? {
+        didSet {
+            if isActiveChromiumTab != oldValue { CefRuntime.shared.lifecycleCoordinator.setNeedsUpdate() }
+        }
+    }
     /// The offscreen frame rate the lifecycle coordinator last set; `nil`
     /// for the rate the page was created with.
     @ObservationIgnored var appliedOffscreenFrameRate: Int?
@@ -552,7 +573,7 @@ public final class CefPage: Identifiable {
         loads.pageWillClose()
         if raw != nil {
             isChromiumBrowserClosing = true
-            parkedNativeView = nil
+            releaseParkedNativeView()
         }
         guard raw != nil else {
             // Not created yet, or Chromium is still creating it: it closes

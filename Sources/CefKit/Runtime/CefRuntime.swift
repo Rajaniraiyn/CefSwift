@@ -316,20 +316,16 @@ public final class CefRuntime {
         messagePump?.stop()
         messagePump = nil
         CefThreadExecutor.all.forEach { $0.willStop() }
-        // Chromium 158 queues an AppKit occlusion check when its last window
-        // closes. AppKit may fire it in its termination run loop after CEF
-        // has destroyed the content client it consults.
-        let checkerType = NSClassFromString("WebContentsOcclusionCheckerMac") as? NSObject.Type
-        let sharedInstance = NSSelectorFromString("sharedInstance")
-        let checker: AnyObject? = checkerType.flatMap { type in
-            guard class_getClassMethod(type, sharedInstance) != nil else { return nil }
-            return type.perform(sharedInstance)?.takeUnretainedValue()
-        }
+        // Chromium 158 queues an AppKit occlusion check
+        // (-[WebContentsOcclusionCheckerMac performOcclusionStateUpdates],
+        // after a delay) when its last window closes. AppKit may fire it in
+        // its termination run loop after CEF has destroyed the content
+        // client it consults, so from here on the check does nothing.
+        // Cancelling the request instead needs the checker, and asking for
+        // it (+sharedInstance) creates it when Chromium has not, which this
+        // late crashes in its initializer.
+        disableOcclusionChecks()
         cef_shutdown()
-        if let checker {
-            NSObject.cancelPreviousPerformRequests(
-                withTarget: checker, selector: NSSelectorFromString("performOcclusionStateUpdates"), object: nil)
-        }
         CefThreadExecutor.all.forEach { $0.didStop() }
         appContext = nil
         settings = nil
@@ -343,6 +339,18 @@ public final class CefRuntime {
         shutdownParticipants.removeAll { $0.participant == nil }
         guard !shutdownParticipants.contains(where: { $0.participant === participant }) else { return }
         shutdownParticipants.append(WeakShutdownParticipant(participant: participant))
+    }
+
+    /// Makes Chromium's queued occlusion checks do nothing, for
+    /// ``shutDownChromium()``. Without the class or method (another CEF), a
+    /// no-op.
+    private func disableOcclusionChecks() {
+        let ignore: @convention(block) (NSObject) -> Void = { _ in }
+        CefObjCHook.installFeature("occlusion checks after shutdown", overrides: [
+            .init(method: .init("WebContentsOcclusionCheckerMac",
+                                NSSelectorFromString("performOcclusionStateUpdates"), types: "v@:"),
+                  block: ignore, original: { _ in }),
+        ])
     }
 
     private struct WeakShutdownParticipant {

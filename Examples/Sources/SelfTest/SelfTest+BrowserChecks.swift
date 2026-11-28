@@ -127,13 +127,13 @@ extension SelfTest {
         let view = hostOffscreen(page)
 
         check("offscreen: loads", await loaded(page, title: "second"), detail: page.title)
-        if window.occlusionState.contains(.visible) {
+        if await isOnScreen() {
             check("offscreen: paints", await waitUntil { view.layer?.sublayers?.first?.contents != nil })
         } else {
-            skip("offscreen: paints", because: "the test window is not visible (screen locked or asleep?)", .environment)
+            skip("offscreen: paints", because: notOnScreen, .environment)
         }
         await expect("offscreen: evaluateJavaScript") { try await page.evaluateJavaScript("document.title").stringValue == "second" }
-        if window.occlusionState.contains(.visible) {
+        if await isOnScreen() {
             // From the frame the view shows, at its pixel size, without a
             // DevTools session.
             let attachedBefore = page.devTools.isAttached
@@ -145,6 +145,8 @@ extension SelfTest {
                     && !attachedBefore && !page.devTools.isAttached,
                   detail: "\(image.map { "\($0.pixelsWide)x\($0.pixelsHigh)" } ?? "no image"), view \(view.bounds.size) at \(scale), "
                       + "DevTools attached \(page.devTools.isAttached)")
+        } else {
+            skip("offscreen: snapshot comes from the view's frame, without DevTools", because: notOnScreen, .environment)
         }
         page.close(force: true)
         check("offscreen: closes", await waitUntil { page.state == .closed })

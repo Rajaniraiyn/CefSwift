@@ -711,5 +711,5 @@ enum ExtensionFixture {
     static let id = "hijdjdmlodkldbmopflekahgjddfeagl"
     static let name = "CefSwift Test Extension"
 
-    static var directory: URL? { Bundle.module.url(forResource: "TestExtension", withExtension: nil) }
+    static var directory: URL? { Bundle.selfTest.url(forResource: "TestExtension", withExtension: nil) }
 }
