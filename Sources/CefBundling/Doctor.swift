@@ -27,6 +27,10 @@ struct BundleFacts: Sendable {
     var appLibraries: [String] = []
     /// SwiftPM resource bundles in `Contents/Resources`.
     var resourceBundles: [String] = []
+    /// The app's binaries whose SwiftPM `Bundle.module` is the native build
+    /// system's (Swift 6.1 and 6.2), which looks for resource bundles in
+    /// the app's root directory and the build directory only.
+    var rootBundleAccessors: [String] = []
     /// The main executable's architectures.
     var architectures: [String] = []
     /// What `Linkage.problems` finds: code that lacks the app's
@@ -295,6 +299,16 @@ enum Doctor {
                 fix: "bundle again with cef bundle, which copies the product's libraries and resource bundles " +
                     "into the app and removes run paths into the build directory."))
         }
+        if !facts.rootBundleAccessors.isEmpty {
+            nested.append(.init(
+                status: .warning, title: "Bundle.module",
+                detail: "\(facts.rootBundleAccessors.joined(separator: ", ")) has the Bundle.module of SwiftPM's " +
+                    "native build system (Swift 6.1 and 6.2), which looks for resource bundles in the app's root " +
+                    "directory, where code signing allows no files, and then in the build directory. Code that " +
+                    "uses it works on the Mac that built the app and stops the app on any other.",
+                fix: "look in Bundle.main.resourceURL first, where cef bundle puts the resource bundles " +
+                    "(docs/bundling.md), or build with a toolchain whose Bundle.module does (Swift 6.3 and later)."))
+        }
 
         // Provisioning profile.
         var profileChecks: [DoctorReport.Check] = []
@@ -451,7 +465,7 @@ enum Doctor {
                     detail: "unavailable: needs NSBluetoothAlwaysUsageDescription" + (runtime ? " and com.apple.security.device.bluetooth." : "."),
                     fix: "add \"passkeys\" or \"bluetooth\" to capabilities."))
         features.append(.init(status: .info, title: "passkeys: Touch ID",
-                    detail: "unavailable: CEF 156 looks for the keychain group \"\(group)\", which has no team " +
+                    detail: "unavailable: CEF looks for the keychain group \"\(group)\", which has no team " +
                         "prefix, so no provisioning profile can authorize it. Use CefPasskeyController.Policy.app with " +
                         "CefKeychainPasskeyStore for passkeys verified with Touch ID."))
         features.append(iCloud

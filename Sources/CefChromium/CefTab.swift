@@ -59,7 +59,9 @@ public final class CefTab: Identifiable {
     var reportedTitle = ""
     var reportedURL: URL?
     /// Whether the tab is its window's active tab, the one shown.
-    public internal(set) var isActive = false
+    public internal(set) var isActive = false {
+        didSet { page?.isActiveChromiumTab = isActive }
+    }
     /// Whether the tab is selected, alone or with others (Chromium's
     /// multiple selection: ⌘-click and ⇧-click on tabs).
     public internal(set) var isSelected = false
@@ -98,7 +100,15 @@ public final class CefTab: Identifiable {
     /// The page showing the tab's page. `nil` until CefChromium has
     /// matched the tab with its page, which it does exactly (see
     /// ``CefTabs``), usually as the tab appears.
-    public internal(set) var page: CefPage?
+    public internal(set) var page: CefPage? {
+        didSet {
+            // Every tab of a window shares its view: CefKit learns from
+            // the tab strip whether the page is shown (`CefPage.lifecycle`,
+            // `CefPage.discard()`).
+            if let oldValue, oldValue !== page { oldValue.isActiveChromiumTab = nil }
+            page?.isActiveChromiumTab = isActive
+        }
+    }
 
     /// The page's icon.
     public var favicon: NSImage? { page?.favicon }
