@@ -19,7 +19,7 @@ struct SystemMediaDemo: Demo {
 }
 
 private struct SystemMediaDemoView: View {
-    @State private var page: CefPage?
+    @ViewState private var page: CefPage?
 
     var body: some View {
         Group {
