@@ -174,6 +174,12 @@ extension SelfTest {
             try await backPage.discard()
             return backPage.isDiscarded && backPage.state == .live
         }
+        // The chrome://discards service host closes a few seconds after the
+        // last discard instead of keeping its renderer for half a minute.
+        let discardHostOpen = { CefRuntime.shared.openServicePages.contains { $0.url?.host == "discards" } }
+        check("discard (chrome window): the discards service host closes soon after",
+              await waitUntil(timeout: .seconds(10)) { !discardHostOpen() },
+              detail: "\(CefRuntime.shared.openServicePages.compactMap(\.url))")
         await expect("discard (chrome window): selecting the discarded tab restores it") {
             try await background.select()
             return await waitUntil { !backPage.isDiscarded && !backPage.isLoading && backPage.lifecycle.isVisible }
