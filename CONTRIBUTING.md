@@ -247,8 +247,9 @@ says so in a comment (`// macOS 15`).
 Each public module has a DocC catalog (`Sources/<Module>/<Module>.docc`)
 with its landing page and topic groups; CefSwiftUI's also has the "Build
 a browser" article. The Swift Package Index builds them from `.spi.yml`,
-and CI's `xcode` job builds them on every pull request. DocC needs Xcode
-(the Command Line Tools do not ship `docc`):
+and CI's `xcode` job builds them on main. Building the reference uses
+`xcodebuild docbuild`, since the Command Line Tools do not ship `docc`;
+the library and apps build on every track without it:
 
 ```sh
 xcodebuild docbuild -scheme CefKit -destination 'generic/platform=macOS' \

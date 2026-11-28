@@ -588,7 +588,8 @@ jobs:
 
   # The Xcode track: Examples/Xcode built with xcodebuild, Debug and Release,
   # archived and exported, each launched with -smoke YES, and cef doctor on
-  # the exported app (Scripts/check-xcode-example.sh, docs/bundling.md#xcode).
+  # the exported app (Scripts/check-xcode-example.sh, docs/bundling.md#xcode),
+  # then the DocC reference of each public module.
   # Not a required check, and not run for pull requests: on main and
   # dispatched runs, after `unit`, to keep to four macOS jobs at a time.
   # Its build phase downloads CEF into Examples/Xcode/.cef unless the cache
