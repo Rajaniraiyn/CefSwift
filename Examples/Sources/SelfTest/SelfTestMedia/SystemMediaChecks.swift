@@ -278,7 +278,7 @@ extension SelfTest {
             sample += count
         }
         input.markAsFinished()
-        await withCheckedContinuation { finishWriting(writer, then: $0) }
+        await finishWriting(writer)
         if writer.status != .completed { throw writer.error ?? CocoaError(.fileWriteUnknown) }
     }
 }

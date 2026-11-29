@@ -304,7 +304,7 @@ enum SystemVideoMedia {
             }
             if !progressed { try await Task.sleep(for: .milliseconds(2)) }
         }
-        await withCheckedContinuation { finishWriting(writer, then: $0) }
+        await finishWriting(writer)
         if writer.status != .completed { throw writer.error ?? CocoaError(.fileWriteUnknown) }
     }
 
@@ -570,11 +570,12 @@ private final class BoundedOnce<T: Sendable>: @unchecked Sendable {
     }
 }
 
-/// Finishes `writer` and resumes `done` from its completion handler. The
-/// completion handler, not the async form, which would send the
-/// non-Sendable writer across an isolation boundary; made here, outside any
-/// actor, because AVFoundation calls it on its own queue and an isolated
-/// closure would trap there.
-nonisolated func finishWriting(_ writer: AVAssetWriter, then done: CheckedContinuation<Void, Never>) {
-    writer.finishWriting { done.resume() }
+/// Finishes `writer` from a detached task, away from any actor:
+/// AVFoundation calls the completion handler on its own queue, and with
+/// Swift 6.1 a completion handler made in these modules checks for the main
+/// actor there and traps. The writer is not Sendable; nothing else uses it
+/// until this returns.
+func finishWriting(_ writer: AVAssetWriter, isolation: isolated (any Actor)? = #isolation) async {
+    nonisolated(unsafe) let writer = writer
+    await Task.detached { await writer.finishWriting() }.value
 }
