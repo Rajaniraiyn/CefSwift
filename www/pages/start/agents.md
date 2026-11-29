@@ -29,7 +29,7 @@ With the skills installed, in an empty folder:
 
 ## Machine-readable docs
 
-- [`llms.txt`](https://rajaniraiyn.dev/cefswift/llms.txt) lists every page; `llms-full.txt` is the whole
+- [`llms.txt`](https://rajaniraiyn.dev/CefSwift/llms.txt) lists every page; `llms-full.txt` is the whole
   site as one Markdown file. Append `.md` to any page's address for its
   Markdown.
 - [`AGENTS.md`](https://github.com/Rajaniraiyn/CefSwift/blob/main/AGENTS.md)

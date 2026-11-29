@@ -84,7 +84,8 @@ export default defineConfig({
   deployment: {
     output: "static",
     site: (process.env.PAGES_ORIGIN || "https://rajaniraiyn.dev").replace(/^http:/, "https:"),
-    // Pages reports the repository's path as /CefSwift; the site uses /cefswift.
-    base: process.env.PAGES_BASE_PATH?.toLowerCase() || "/cefswift",
+    // GitHub Pages serves the site at the repository's name, and paths are
+    // case-sensitive: /CefSwift, never /cefswift.
+    base: process.env.PAGES_BASE_PATH || "/CefSwift",
   },
 });
