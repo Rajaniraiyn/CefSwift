@@ -251,13 +251,15 @@ final class CefLifecycleCoordinator {
             return host.window === window && !host.isHiddenOrHasHiddenAncestor
         }
         if let host = page.hostView, host.window !== window || host.isHiddenOrHasHiddenAncestor { return false }
+        if page.isChromiumBrowserClosing { return false }
         if let native = page.nativeView, native.window == nil || native.isHiddenOrHasHiddenAncestor { return false }
         return true
     }
 
     private static func hasFocus(_ page: CefPage, in window: NSWindow) -> Bool {
         guard NSApp.isActive, window.isKeyWindow, let responder = window.firstResponder as? NSView else { return false }
-        guard let root = page.isOffscreen ? page.hostView : page.nativeView else { return false }
+        guard !page.isChromiumBrowserClosing, let root = page.isOffscreen ? page.hostView : page.nativeView
+        else { return false }
         return responder === root || responder.isDescendant(of: root)
     }
 
@@ -338,6 +340,8 @@ extension CefPage {
     var lifecycleWindow: NSWindow? {
         if let window = hostView?.window { return window }
         if let window = CefWindow.hosting(self)?.window { return window }
+        // A closing page's view may already be freed by Chromium.
+        guard !isChromiumBrowserClosing else { return nil }
         return nativeView?.window
     }
 
