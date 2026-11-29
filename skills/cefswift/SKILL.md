@@ -60,7 +60,7 @@ history. Those exist only in windows Chromium creates.
 6. A page holds its `delegate` weakly. Keep a strong reference.
 7. Everything on `CefRuntime`, `CefPage`, `CefProfile` and windows is
    `@MainActor`.
-8. Depend on one minor version: `.upToNextMinor(from: "0.2.0")`. The API
+8. Depend on one minor version: `.upToNextMinor(from: "0.3.0")`. The API
    can change between minor releases before 1.0.
 
 ## Smallest app
