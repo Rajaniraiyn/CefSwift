@@ -135,7 +135,8 @@ before it. Pull requests merge on their own green run without having to be
 up to date, so the run on `main` is the check after the merge.
 
 A pull request runs what its change can affect; `main` runs everything.
-At most four macOS jobs run at a time.
+A pull request has at most five macOS jobs at a time, the limit of a free
+account.
 
 - `changes` (Ubuntu) runs `Scripts/select-tests.py`:
   - `--check`: every SelfTest group has an entry in
@@ -145,15 +146,17 @@ At most four macOS jobs run at a time.
     base; on `main`, since the last commit `main` passed CI at): whether
     any code changed (`*.md` outside the targets, `docs/`, `www/` and
     `LICENSE` are documentation), whether the sanitizers are needed, and
-    which SelfTest groups to run. A group runs when a changed file is one
-    of its checks, or a library file that declares a public name its
+    which SelfTest groups to run, and whether the Swift samples of a
+    documentation change changed (its `swift` code blocks, not the prose
+    around them). A group runs when a changed file is one of its checks,
+    or a library file that declares a public name its
     checks (or the SelfTest helpers they call) mention; a file it cannot
     trace (a core type such as `CefPage`, the C bridge, the helpers, the
     bundler, the harness, CI) runs every group. The smoke groups in
     `test-impact.json` always run. `--explain <file>` says what a file
     selects and why.
-  - It splits the groups between one runner (up to about 3 minutes of
-    groups) or two, longest first, by the group timings of the last run
+  - It splits the groups between up to four runners, about 2.5 minutes
+    of groups each, longest first, by the group timings of the last run
     on `main` (`Scripts/selftest-timings.json` until there is one).
 - `unit`, with the runner's Xcode toolchain:
   1. The update script's self-test.
@@ -177,26 +180,32 @@ At most four macOS jobs run at a time.
 - `sanitizers`, when the library or its tests changed: the unit tests
   under the Thread Sanitizer and the Address Sanitizer, each in a scratch
   path of its own.
-- `selftest`, one or two jobs, with the Command Line Tools alone
-  (`xcodebuild` must not be reachable): SelfTest built in release and
-  bundled, `cef doctor` on it, and the job's groups run with
-  `SELFTEST_ONLY`, `SELFTEST_ISOLATED=1` (each group in a process of its
-  own), `SELFTEST_STRICT=1` (a skip for a reason of the environment fails)
-  and `SELFTEST_JSON`, with `Examples/.build` moved away, as on another
-  Mac. `SELFTEST_EXPECTED_SKIPS` names the checks a hosted runner cannot
-  run, being a virtual machine: frame rates that follow a display's
+- `bundle`, with the Command Line Tools alone (`xcodebuild` must not be
+  reachable): SelfTest built in release and bundled, and `cef doctor` on
+  it; on `main`, or for a change to those examples, Gallery, Minimal and
+  Browser too, and `cef doctor` on Minimal. The bundles are handed to the
+  `selftest` jobs as an artifact (a tar, which keeps the framework's
+  links and the signatures), so a run compiles once however many parts
+  it has.
+- `selftest`, one to four jobs, each running the bundle `bundle` made:
+  the job's groups run with `SELFTEST_ONLY`, `SELFTEST_ISOLATED=1` (each
+  group in a process of its own), `SELFTEST_STRICT=1` (a skip for a
+  reason of the environment fails) and `SELFTEST_JSON`, with no build
+  directory, as on another Mac. `SELFTEST_EXPECTED_SKIPS` names the
+  checks a hosted runner cannot run, being a virtual machine: frame rates that follow a display's
   refresh, and FairPlay playback; those are verified on a Mac only. The
   `FAIL` and `SKIP` lines go to the run summary; on failure, the log, the
   results and the crash reports are uploaded as
   `selftest-diagnostics-<part>`. On `main`, or for a change to those
-  examples, part 1 also bundles Gallery, Minimal and Browser, runs
-  `Gallery -smoke`, which opens each demo in turn, and measures the idle
-  footprint of Minimal and Browser with `Scripts/measure-footprint.py`
-  (bounds about 1.5 times what an Apple M3 measures, so only a gross
-  regression fails). Each job builds for itself: from the cached build
-  that is quicker than handing bundles between jobs.
-- `docs`, for a change of documentation only that touches `README.md` or
-  `docs/`: the Swift samples still compile, from the cached build.
+  examples, part 1 also runs `Gallery -smoke`, which opens each demo in
+  turn, and measures the idle footprint of Minimal and Browser with
+  `Scripts/measure-footprint.py` (bounds about 1.5 times what an Apple M3
+  measures, so only a gross regression fails).
+- `docs`, for a change of documentation only that changes a Swift sample
+  in `README.md`, `docs/`, `www/pages/` or `skills/`: the samples still
+  compile, from the cached build. Each sample's file is named by its
+  content and rewritten only when it changes, so only the changed samples
+  recompile.
 - `ci` (Ubuntu), the required check: passes when every job above passed,
   or was skipped as not needed. It runs even when they failed or were
   cancelled, so it never reports as skipped.

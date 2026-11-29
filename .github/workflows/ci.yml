@@ -4,17 +4,21 @@
 # Intel and the Xcode example. Also the gate for the auto-merged CEF update
 # pull requests, which start it with workflow_dispatch (docs/automation.md#ci).
 #
-#   changes ─┬─ unit ───────────────┬─ ci (the required check)
-#            ├─ sanitizers ─────────┤
-#            ├─ selftest (1 or 2) ──┤
-#            └─ docs (docs only) ───┘
-#   main also: xcode after unit; timings after selftest; report on failure
+#   changes ─┬─ unit ─────────────────────────────┬─ ci (the required check)
+#            ├─ sanitizers ───────────────────────┤
+#            ├─ bundle ─── selftest (1 to 4) ─────┤
+#            └─ docs (Swift samples changed) ─────┘
+#   main also: xcode, sparkle, templates after unit; timings after
+#   selftest; report on failure
 #
 #   - `changes` (Scripts/select-tests.py) decides what a change needs: no
-#     macOS job for documentation; for code, the SelfTest groups whose
-#     checks reach the changed files, plus a smoke set, split between one
-#     or two runners by the last main run's group timings. Main runs
-#     everything. At most four macOS jobs run at a time.
+#     macOS job for documentation, unless its Swift samples changed; for
+#     code, the SelfTest groups whose checks reach the changed files, plus
+#     a smoke set, split between up to four runners by the last main
+#     run's group timings. Main runs everything. `bundle` builds SelfTest
+#     once and the parts run that bundle, so a part costs a runner's start,
+#     not a build; a pull request has at most five macOS jobs at a time,
+#     the limit of a free account.
 #   - Builds are incremental: `.build` directories are cached from main
 #     (saved there, restored everywhere) with the commit they were built
 #     from; Scripts/restore-mtimes.py gives unchanged files an old fixed
@@ -325,28 +329,22 @@ jobs:
           path: .build-sanitizers
           key: ${{ steps.build-cache.outputs.cache-primary-key }}
 
-  # The Command Line Tools track, and the end-to-end checks. DEVELOPER_DIR
-  # points at the tools, so swift, clang and the SDK are theirs and
-  # xcodebuild is not there: SelfTest is built in release and bundled with
-  # them, checked by cef doctor, and its selected groups run against the
-  # real Chromium, each in a process of its own. Shard 1 on main (or for a
-  # change to those examples) also bundles Gallery, Minimal and Browser,
-  # opens every Gallery demo and measures the idle footprint. Each shard
-  # builds for itself: from the cached build that is quicker than handing
-  # bundles between jobs.
-  selftest:
-    name: selftest (part ${{ matrix.index }})
+  # The Command Line Tools track, and what the end-to-end checks run.
+  # DEVELOPER_DIR points at the tools, so swift, clang and the SDK are
+  # theirs and xcodebuild is not there: SelfTest is built in release and
+  # bundled with them, once for every selftest part, and checked by
+  # cef doctor; on main (or for a change to those examples) Gallery,
+  # Minimal and Browser too. The parts start from these bundles, so a run
+  # compiles once however many parts it has.
+  bundle:
+    name: selftest (build)
     needs: changes
     if: needs.changes.outputs.code == 'true' && needs.changes.outputs.shards != '[]'
     runs-on: macos-15
     timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.changes.outputs.shards) }}
     env:
       DEVELOPER_DIR: /Library/Developer/CommandLineTools
-      APPS: ${{ matrix.index == 1 && needs.changes.outputs.apps == 'true' }}
+      APPS: ${{ needs.changes.outputs.apps == 'true' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -396,17 +394,121 @@ jobs:
             cef bundle --product SelfTest --configuration release --output dist
 
       - name: cef doctor on SelfTest
-        if: matrix.index == 1
         run: |
           swift package --package-path Examples --allow-writing-to-package-directory --allow-network-connections all \
             cef doctor "$PWD/Examples/dist/SelfTest.app"
 
-      # Runs this shard's groups against the real Chromium runtime, each in
-      # a process of its own; the app exits with the number of failed
-      # checks. SELFTEST_STRICT makes a skip for a reason of the
-      # environment (offline, window not visible) a failure, since this
-      # runner's environment is under our control. FAIL and SKIP lines go to
-      # the run summary.
+      - name: Bundle Gallery, Minimal and Browser
+        if: env.APPS == 'true'
+        run: |
+          for product in Gallery Minimal Browser; do
+            swift package --package-path Examples --allow-writing-to-package-directory --allow-network-connections all \
+              cef bundle --product "$product" --configuration release --output dist
+          done
+          swift package --package-path Examples --allow-writing-to-package-directory --allow-network-connections all \
+            cef doctor "$PWD/Examples/dist/Minimal.app"
+
+      # A tar keeps the framework's symbolic links and the signatures.
+      - name: Pack the bundles
+        run: |
+          mkdir "$RUNNER_TEMP/bundles"
+          tar -C Examples/dist -cf - SelfTest.app | gzip -1 > "$RUNNER_TEMP/bundles/selftest.tgz"
+          if [ "$APPS" = true ]; then
+            tar -C Examples/dist -cf - Gallery.app Minimal.app Browser.app | gzip -1 > "$RUNNER_TEMP/bundles/apps.tgz"
+          fi
+          ls -l "$RUNNER_TEMP/bundles"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: selftest-bundles
+          path: ${{ runner.temp }}/bundles
+          compression-level: 0
+          retention-days: 1
+          # A re-run of this job replaces the earlier attempt's bundles.
+          overwrite: true
+
+      - uses: ./.github/actions/clean-tree
+
+      - name: Record the commit the build is of
+        if: env.SAVE_CACHES == 'true'
+        run: git rev-parse HEAD > Examples/.build/.cache-source-commit
+
+      - name: Save the build
+        if: env.SAVE_CACHES == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: Examples/.build
+          key: ${{ steps.build-cache.outputs.cache-primary-key }}
+
+  # The selected SelfTest groups against the real Chromium, each in a
+  # process of its own, split between up to four runners by the last main
+  # run's group timings; each runs the bundle of `bundle`, with no build
+  # directory, as on another Mac (SwiftPM's Bundle.module falls back to
+  # one). Part 1 on main (or for a change to those examples) also opens
+  # every Gallery demo and measures the idle footprint.
+  selftest:
+    name: selftest (part ${{ matrix.index }})
+    needs: [changes, bundle]
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.shards != '[]'
+    runs-on: macos-15
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.changes.outputs.shards) }}
+    env:
+      DEVELOPER_DIR: /Library/Developer/CommandLineTools
+      APPS: ${{ matrix.apps }}
+    steps:
+      # A part starts about a minute after its runner booted, and there the
+      # first crash report takes 20 to 30 s to write (the next ones well
+      # under a second); a renderer that crashes meanwhile, as the service
+      # host checks crash one, leaves its next host unanswered for as long
+      # (run 46280666548: reports at 19 s and 29 s, both checks timed out
+      # at 15 s). So a throwaway process crashes first, while the bundles
+      # download, and SelfTest starts once its report is written.
+      - name: Start the crash reporter
+        run: |
+          touch "$RUNNER_TEMP/crash-marker"
+          python3 -c 'import ctypes; ctypes.string_at(0)' || true
+
+      # For Scripts/measure-footprint.py.
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: selftest-bundles
+          path: ${{ runner.temp }}/bundles
+
+      - name: Unpack the bundles
+        run: |
+          mkdir -p Examples/dist
+          tar -xzf "$RUNNER_TEMP/bundles/selftest.tgz" -C Examples/dist
+          if [ "$APPS" = true ]; then tar -xzf "$RUNNER_TEMP/bundles/apps.tgz" -C Examples/dist; fi
+          rm -r "$RUNNER_TEMP/bundles"
+
+      # The throwaway crash's report, removed so that the diagnostics hold
+      # SelfTest's only.
+      - name: Wait for the crash reporter
+        run: |
+          start=$SECONDS
+          while [ $((SECONDS - start)) -lt 120 ]; do
+            report="$(find "$HOME/Library/Logs/DiagnosticReports" -name '*.ips' \
+              -newer "$RUNNER_TEMP/crash-marker" 2>/dev/null | head -1)"
+            if [ -n "$report" ]; then
+              echo "The crash report came $((SECONDS - start)) s after the bundles were unpacked."
+              rm "$report"
+              exit 0
+            fi
+            sleep 0.5
+          done
+          echo "::warning::No crash report in 120 s; SelfTest starts anyway."
+
+      # Runs this part's groups, each in a process of its own; the app exits
+      # with the number of failed checks. SELFTEST_STRICT makes a skip for a
+      # reason of the environment (offline, window not visible) a failure,
+      # since this runner's environment is under our control. FAIL and SKIP
+      # lines go to the run summary.
       - name: SelfTest (part ${{ matrix.index }}, about ${{ matrix.seconds }} s)
         shell: bash
         env:
@@ -420,11 +522,7 @@ jobs:
         run: |
           set -o pipefail
           status=0
-          # As on another Mac: nothing may come from the build directory
-          # (SwiftPM's Bundle.module falls back to it).
-          mv Examples/.build "$RUNNER_TEMP/examples-build"
           ./Examples/dist/SelfTest.app/Contents/MacOS/SelfTest 2>&1 | tee "$RUNNER_TEMP/selftest.log" || status=$?
-          mv "$RUNNER_TEMP/examples-build" Examples/.build
           {
             echo "### SelfTest part ${{ matrix.index }}: exit status $status"
             if [ -f "$SELFTEST_JSON" ]; then
@@ -445,26 +543,11 @@ jobs:
           if-no-files-found: ignore
           retention-days: 3
 
-      - name: Bundle Gallery, Minimal and Browser
-        if: env.APPS == 'true' && !cancelled()
-        run: |
-          for product in Gallery Minimal Browser; do
-            swift package --package-path Examples --allow-writing-to-package-directory --allow-network-connections all \
-              cef bundle --product "$product" --configuration release --output dist
-          done
-          swift package --package-path Examples --allow-writing-to-package-directory --allow-network-connections all \
-            cef doctor "$PWD/Examples/dist/Minimal.app"
-
       # Opens every demo of the Gallery example in turn; the app prints a
       # PASS or FAIL line for each and exits with the number of failures.
       - name: Gallery smoke test
         if: env.APPS == 'true' && !cancelled()
-        run: |
-          mv Examples/.build "$RUNNER_TEMP/examples-build"
-          status=0
-          ./Examples/dist/Gallery.app/Contents/MacOS/Gallery -smoke || status=$?
-          mv "$RUNNER_TEMP/examples-build" Examples/.build
-          exit "$status"
+        run: ./Examples/dist/Gallery.app/Contents/MacOS/Gallery -smoke
 
       # Idle footprint of the Minimal and Browser examples (relaunch on an
       # existing profile, a static local page), written to the run summary.
@@ -510,20 +593,9 @@ jobs:
 
       - uses: ./.github/actions/clean-tree
 
-      # From shard 1, which on main also builds the other examples.
-      - name: Record the commit the build is of
-        if: env.SAVE_CACHES == 'true' && matrix.index == 1
-        run: git rev-parse HEAD > Examples/.build/.cache-source-commit
-
-      - name: Save the build
-        if: env.SAVE_CACHES == 'true' && matrix.index == 1
-        uses: actions/cache/save@v4
-        with:
-          path: Examples/.build
-          key: ${{ steps.build-cache.outputs.cache-primary-key }}
-
-  # A change of documentation only: the Swift samples in README.md and
-  # docs/ still compile against this checkout, from the cached build.
+  # A change of documentation only that changes a Swift sample (README.md,
+  # docs/, www/pages/, skills/): the samples still compile against this
+  # checkout, from the cached build, recompiling only the changed ones.
   docs:
     needs: changes
     if: needs.changes.outputs.code != 'true' && needs.changes.outputs.samples == 'true'
@@ -558,7 +630,7 @@ jobs:
   # passed or was skipped as not needed; runs even when they failed or were
   # cancelled, so that it never reports as skipped.
   ci:
-    needs: [changes, unit, sanitizers, selftest, docs]
+    needs: [changes, unit, sanitizers, bundle, selftest, docs]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -599,7 +671,7 @@ jobs:
   # the exported app (Scripts/check-xcode-example.sh, docs/bundling.md#xcode),
   # then the DocC reference of each public module.
   # Not a required check, and not run for pull requests: on main and
-  # dispatched runs, after `unit`, to keep to four macOS jobs at a time.
+  # dispatched runs, after `unit`, to keep within five macOS jobs at a time.
   # Its build phase downloads CEF into Examples/Xcode/.cef unless the cache
   # has the archive.
   xcode:

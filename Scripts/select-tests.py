@@ -16,17 +16,21 @@ It prints one JSON object:
 
 - `code`: anything but documentation changed; without it CI skips the
   macOS jobs, and `samples` says whether the documentation's Swift samples
-  still need compiling.
+  changed (with `--base`, the ```swift blocks themselves, not the prose
+  around them), so that they need compiling.
 - `sanitize`: the library or its tests changed: run them under the
   sanitizers.
 - `groups`: the SelfTest groups to run; `Scripts/test-impact.json`'s
   `smoke` groups run with any code change. `shards` splits them between
   runners by duration (`--timings`, by default
   Scripts/selftest-timings.json; CI passes the last main run's), longest
-  first, each to the runner with the least so far: one runner up to
-  ONE_RUNNER_SECONDS, two above.
+  first, each to the runner with the least so far, on as many runners
+  as keep each near SHARD_SECONDS, up to MAX_SHARDS. The runners start
+  from one build (CI's `bundle` job), so another runner costs its start,
+  not a build.
 - `apps`: run the Gallery smoke test and the footprint measurement (main,
-  or a change to those examples); they count towards shard 1.
+  or a change to those examples); they count towards shard 1, whose
+  entry says `"apps": true`.
 
 How a changed file selects SelfTest groups, first rule that applies:
 
@@ -57,6 +61,7 @@ the mapping cannot rot silently.
 import argparse
 import fnmatch
 import json
+import math
 import re
 import subprocess
 import sys
@@ -67,10 +72,10 @@ ROOT = Path(__file__).resolve().parent.parent
 CONFIG = ROOT / "Scripts" / "test-impact.json"
 SELFTEST = ROOT / "Examples" / "Sources" / "SelfTest"
 
-# Documentation: changes here need no macOS job; README.md and docs/*.md
-# hold Swift samples that compile.
+# Documentation: changes here need no macOS job; the documents
+# Scripts/check-doc-samples.py reads hold Swift samples that compile.
 DOC_GLOBS = ["*.md", "docs/*", "www/*", "LICENSE", ".spi.yml", ".github/ISSUE_TEMPLATE/*"]
-SAMPLE_GLOBS = ["README.md", "docs/*.md"]
+SAMPLE_GLOBS = ["README.md", "docs/*.md", "www/pages/*.md", "skills/*.md"]
 # Under these a .md or an image can be a resource, so it is code.
 TARGET_GLOBS = ["Sources/*", "Tests/*", "Examples/Sources/*", "Examples/Tests/*", "Plugins/*"]
 # Changes that make the Gallery and footprint checks worth running on a
@@ -79,13 +84,16 @@ APP_GLOBS = ["Examples/Sources/Gallery/*", "Examples/Sources/Minimal/*", "Exampl
 # Changes that the sanitizers' runs of the unit tests cover.
 SANITIZE_GLOBS = ["Sources/*", "Tests/*", "Package.swift", "CEF_VERSION.json", ".github/workflows/*"]
 TIMINGS = ROOT / "Scripts" / "selftest-timings.json"
-# Up to this many seconds of groups run on one runner; more, on two.
-ONE_RUNNER_SECONDS = 180
+# Seconds of groups each runner aims at, and the most runners: with unit
+# still running when they start, four keep a run within the five macOS
+# jobs a free account runs at a time.
+SHARD_SECONDS = 150
+MAX_SHARDS = 4
 # What a group costs beyond its own time (a process and Chromium start).
 GROUP_OVERHEAD_SECONDS = 1.0
-# Bundling Gallery, Minimal and Browser, the Gallery smoke test and the
-# footprint, on shard 1 (69 + 28 + 62 s on main, November 2026).
-APPS_SECONDS = 160
+# The Gallery smoke test and the footprint, on shard 1 (29 + 56 s on main,
+# November 2026); the `bundle` job bundles the apps.
+APPS_SECONDS = 90
 DEFAULT_GROUP_SECONDS = 3.0
 
 DECLARATION = re.compile(
@@ -278,13 +286,38 @@ def groups_for(path: str, config: dict):
     return None, "not mapped"
 
 
-def select(changed: list) -> dict:
+def swift_blocks(source: str) -> list:
+    """The ```swift blocks of a document, as Scripts/check-doc-samples.py
+    finds them."""
+    lines = source.splitlines()
+    blocks, index = [], 0
+    while index < len(lines):
+        if lines[index].strip() == "```swift":
+            end = index + 1
+            while end < len(lines) and lines[end].strip() != "```":
+                end += 1
+            blocks.append("\n".join(lines[index + 1:end]))
+            index = end
+        index += 1
+    return blocks
+
+
+def samples_changed(path: str, base) -> bool:
+    """Whether a document's Swift samples differ from `base`'s: a change
+    of its prose alone compiles nothing new."""
+    if base is None:
+        return True
+    before = subprocess.run(["git", "-C", str(ROOT), "show", f"{base}:{path}"], capture_output=True, text=True)
+    return swift_blocks(before.stdout if before.returncode == 0 else "") != swift_blocks(text(path))
+
+
+def select(changed: list, base=None) -> dict:
     config = load_config()
     order = [g for g, _ in check_groups()]
     code_files = [p for p in changed if matches(p, TARGET_GLOBS) or not matches(p, DOC_GLOBS)]
     result = {
         "code": bool(code_files),
-        "samples": any(matches(p, SAMPLE_GLOBS) for p in changed),
+        "samples": any(matches(p, SAMPLE_GLOBS) and samples_changed(p, base) for p in changed),
         "apps": any(matches(p, APP_GLOBS) for p in code_files),
         "reasons": {},
     }
@@ -313,7 +346,7 @@ def plan(result: dict, timings_path: Path) -> dict:
     groups = order if result["groups"] == "all" else result["groups"]
     cost = {g: timings.get(g, DEFAULT_GROUP_SECONDS) + GROUP_OVERHEAD_SECONDS for g in groups}
     total = sum(cost.values()) + (APPS_SECONDS if result["apps"] else 0)
-    count = 0 if not groups else (1 if total <= ONE_RUNNER_SECONDS else 2)
+    count = 0 if not groups else max(1, min(MAX_SHARDS, math.ceil(total / SHARD_SECONDS)))
     load = [APPS_SECONDS if result["apps"] and i == 0 else 0 for i in range(count)]
     parts = [[] for _ in range(count)]
     for group in sorted(groups, key=lambda g: (-cost[g], order.index(g))):
@@ -321,7 +354,8 @@ def plan(result: dict, timings_path: Path) -> dict:
         load[index] += cost[group]
         parts[index].append(group)
     result["shards"] = [{"index": i + 1, "groups": ",".join(g for g in order if g in part),
-                         "seconds": round(load[i])} for i, part in enumerate(parts)]
+                         "seconds": round(load[i]), "apps": bool(result["apps"] and i == 0)}
+                        for i, part in enumerate(parts)]
     result["seconds"] = round(max(load, default=0))
     return result
 
@@ -397,7 +431,7 @@ def main() -> int:
         if args.base:
             changed = subprocess.run(["git", "-C", str(ROOT), "diff", "--name-only", args.base, "HEAD"],
                                      check=True, capture_output=True, text=True).stdout.split()
-        result = select(changed)
+        result = select(changed, args.base)
     print(json.dumps(plan(result, args.timings), indent=1))
     return 0
 
