@@ -83,6 +83,11 @@ extension SelfTest {
         if played == nil || played?["stage"].stringValue == "offline" {
             skip("Axinom's FairPlay test stream plays through the service", because: "the test stream did not load " +
                  "(\(played?["detail"].stringValue ?? "no result"))", .environment)
+        } else if SelfTestReport.isVirtualMachine, license != 200,
+                  played?["error"].stringValue?.contains("made no key request") == true {
+            // A virtual Mac has no FairPlay: AVFoundation never asks for a key.
+            skip("Axinom's FairPlay test stream plays through the service", because: "macOS runs in a virtual " +
+                 "machine, where AVFoundation makes no FairPlay key request", .environment)
         } else {
             check("Axinom's FairPlay test stream gets a licence and plays (licence \(license), \(String(format: "%.1f", advanced)) s)",
                   license == 200 && advanced > 1, detail: played?.text ?? "")
