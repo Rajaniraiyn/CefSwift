@@ -875,27 +875,33 @@ the checks once looked only at the first: loads, Chromium's own
 screenshots (`Page.captureScreenshot`, rendered on demand) and the app's
 own layers all looked right while windowed views, `CefWindow` and
 `CefChromeWindow` showed no page at all. SelfTest's `visibility` group
-now takes a picture of its own window (`CGWindowListCreateImage` of a
-window of the process, which needs no screen-recording permission) and
+now takes a picture of its own window as the window server composites it
+(the examples' `OwnWindowCapture`: ScreenCaptureKit, filtered to the
+app's own window, which needs Screen Recording permission; without it
+the on-screen checks skip, as `.environment`) and
 checks a two-colour page fills its view edge to edge on every hosting
-path, and the Gallery's `-animationShots` and the Browser's
-`-railScreenshots` save such pictures. Four defects showed:
+path. Three defects showed, and one that was the picture's:
 
-- **Frames handed over through the remote Core Animation API.** On
-  macOS 27.2 with CEF 156 every frame Chromium's GPU process presents
-  with its `RemoteCoreAnimationAPI` feature on, its default, reaches the
-  window empty: the `CALayerHost` is in place, sized and unhidden,
-  Chromium's screenshot has the page, and the window shows only the
-  background behind it. Turning the feature off brings the pages back
-  and keeps the rest of the GPU pipeline as it is. (Turning Skia's
-  Graphite backend off also shows the page, but takes offscreen pages off
-  their shared textures, which the `frames` and `compositor` checks
-  catch; `--use-angle=gl` shows it on Chromium's deprecated OpenGL
-  backend; `--disable-remote-core-animation`, `--disable-mac-overlays`
-  and turning the GPU sandbox off do not help.)
-  Offscreen pages, whose frames CefSwift copies itself, were not
-  affected. CefKit turns `RemoteCoreAnimationAPI` off unless
-  `enabledFeatures` lists it.
+- **Frames handed over through the remote Core Animation API.** With
+  Chromium's `RemoteCoreAnimationAPI` feature on, its default, the GPU
+  process draws each page into a Core Animation context of its own, which
+  the browser process shows with a `CALayerHost`, as Chrome does. A
+  picture a process takes of its own window (`CGWindowListCreateImage`)
+  leaves out what another process draws into it, so those pictures had
+  no page on any windowed path, and CefKit turned the feature off on the
+  strength of them. The screen had the page all along: `screencapture -l`
+  of the same windows, and of Chrome for Testing's, shows it (rechecked
+  on 2026-11-29 with CEF 158 on macOS 27.2.1; the `visibility` group
+  passes 18 of 18 with the feature on and with it off). CefKit leaves the
+  feature at Chromium's default; `disabledFeatures` can still turn it
+  off. Every picture the examples take of their own windows (SelfTest's
+  `visibility` and `resizeEdges`, `SELFTEST_FILM`, the Browser's
+  `-screenshot` and `-railScreenshots`, the Gallery's `-animationShots`,
+  Compat's `-capture`) now comes from `OwnWindowCapture`, which looks
+  the window up among ScreenCaptureKit's, checks this process owns it,
+  and captures that window alone (`SCContentFilter(desktopIndependentWindow:)`;
+  stills with `SCScreenshotManager`, frames at the display's rate with
+  `SCStream`), never the display or another app's window.
 - **Chromium's frame layer drifting from its view.** Chromium keeps the
   layer that holds its frames (inside `RenderWidgetHostViewCocoa`'s layer)
   sized with Core Animation's autoresizing, which rounds each change of
@@ -937,6 +943,27 @@ path, and the Gallery's `-animationShots` and the Browser's
   either corner, no white run is wider than one point (two pixels, at
   the slow end of a bounce), against 140 pictures with bars before.
   Offscreen pages showed none before or after.
+
+  With the remote Core Animation API on (above), measured again with
+  `resizeEdges` filming the window through ScreenCaptureKit at the
+  display's rate (2026-11-29, same Mac, CEF 158.0.6; about 270 frames per
+  corner per run): without the lead, a windowed page showed bars on 66 to
+  71 frames, up to 177 px, as many as with the feature off (64 to 69, up
+  to 204 px), so Chromium's frame still trails a growing view and the
+  lead stays. With the lead, 2 to 4 frames per corner still showed a bar
+  (16 to 53 px; three runs), against none with the feature off: the
+  growth cover takes the frame from the surface in Chromium's layer,
+  which a page presented through the remote API does not have (its
+  layer is a `CALayerHost` of the GPU process's context). In its place
+  `CefWindowedPageView` now stretches Chromium's own layers for the
+  cover's 120 ms: until frames at the new size arrive, Chromium's frame
+  keeps the at-rest size's content in its top-left corner and the page's
+  background color beyond it, and a `sublayerTransform` scales that
+  corner over the view, which is what the cover shows. In six runs since,
+  five showed no bar at either corner; one showed one frame with a bar of
+  3 px (1.5 points, half a point over the allowance) at the bottom-right
+  anchor. `ux.py`'s resizing and scrolling frame intervals stayed as they
+  were (99th percentile 18.6 and 18.7 ms, no frame dropped in two runs).
 
 ### Measurements
 

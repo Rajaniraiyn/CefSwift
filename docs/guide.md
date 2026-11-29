@@ -195,7 +195,7 @@ Common options:
 | `extensions` | Extensions the app installs: `.webStore(id)`, `.package(at:id:version:)`, `.unpacked(at:)`. See [Extensions](#extensions). |
 | `nativeMessagingHostDirectories` | Directories of native messaging hosts extensions may use, besides Chromium's own; `.chrome` lists Google Chrome's and Chromium's. See [Native messaging hosts](#native-messaging-hosts). |
 | `processPolicy` | How many helper processes Chromium keeps running. See [Footprint and launch time](#footprint-and-launch-time). |
-| `enabledFeatures`, `disabledFeatures` | Chromium feature names, passed as `--enable-features` and `--disable-features`. CefKit turns off `RemoteCoreAnimationAPI`, with which no page Chromium draws itself reaches the screen on macOS 27.2 ([why](architecture.md#presenting-pages)); listing it in `enabledFeatures` turns it back on. `CADisplayLinkInGpu` in `enabledFeatures` makes frames follow the display's refresh exactly, as in Chrome, but windowed pages then show white bars while an animation grows them ([measured](design-notes.md#closing-the-gaps-to-chrome)). |
+| `enabledFeatures`, `disabledFeatures` | Chromium feature names, passed as `--enable-features` and `--disable-features`. `CADisplayLinkInGpu` in `enabledFeatures` makes frames follow the display's refresh exactly, as in Chrome, but windowed pages then show white bars while an animation grows them ([measured](design-notes.md#closing-the-gaps-to-chrome)). |
 | `safeStorage`, `keychainItem` | Whether Chromium uses the keychain, and which item. See [Keychain access](#keychain-access). |
 | `services`, `network`, `privacy`, `security`, `credentials` | Component updates, protected media, translation and system notifications; preloading and DNS over HTTPS; third-party cookies and hyperlink auditing; HTTPS-First; password saving and autofill. See [Services and privacy](#services-and-privacy). |
 | `enterprisePolicy` | Whether Chromium applies administrator-managed policies, and from which preferences domain. See [Enterprise policies](#enterprise-policies). |
@@ -5026,11 +5026,12 @@ measure the Browser example beside Chrome and Helium on an 8 GB M2; there:
   `.connectedToDevice`, and Chromium tells tabs apart only by
   address and title, so Chrome-style tabs showing the same page under the
   same title cannot be discarded (`.unknown`) until one of them moves on.
-- CefKit turns Chromium's `RemoteCoreAnimationAPI` feature off: with it
-  on, no page Chromium draws itself (windowed views, `CefWindow`,
-  `CefChromeWindow`) reaches the screen on macOS 27.2, though the page
-  renders. Offscreen pages draw either way. Listing the feature in
-  `enabledFeatures` turns it back on
+- A picture an app takes of its own window (`CGWindowListCreateImage`)
+  has no page Chromium draws itself (windowed views, `CefWindow`,
+  `CefChromeWindow`): Chromium's GPU process draws those pages into the
+  window through the remote Core Animation API, and such a picture leaves
+  out what another process draws. The screen has them; a picture from
+  `screencapture -l` or ScreenCaptureKit does too
   ([architecture](architecture.md#presenting-pages)).
 - DevTools opens in a window of its own; there is no docked DevTools.
   Measured with CEF 156.0.28: `show_dev_tools` given a parent view (which

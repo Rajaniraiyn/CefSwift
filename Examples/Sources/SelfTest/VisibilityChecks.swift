@@ -1,6 +1,7 @@
 import AppKit
 import CefChromium
 import CefKit
+import OwnWindowCapture
 import SwiftUI
 
 /// Whether pages are on screen, not only loaded: every hosting path, at
@@ -11,12 +12,12 @@ import SwiftUI
 /// none looked at what the window server composites. A page whose frames
 /// never reached the screen, or that lay under an opaque view of the
 /// library's, passed them all. These checks take a picture of the test's
-/// own window (`CGWindowListCreateImage` of a window of this process,
-/// which needs no screen-recording permission) and look for a two-colour
+/// own window as the screen shows it (`OwnWindowCapture`: ScreenCaptureKit,
+/// which needs Screen Recording permission) and look for a two-colour
 /// page where its view is: magenta down to the middle, cyan below, edge
-/// to edge, so a page shifted, cut off or covered fails. Where the window
-/// server gives no picture they skip, and the capture-free invariants
-/// beside them still run.
+/// to edge, so a page shifted, cut off or covered fails. Without the
+/// permission they skip, and the capture-free invariants beside them
+/// still run.
 extension SelfTest {
     static func visibilityChecks() async {
         await windowedVisibilityChecks()
@@ -76,8 +77,8 @@ extension SelfTest {
     /// The centre of the upper and lower halves of `view` show the
     /// two-colour page, through whatever its layer does to it.
     private static func expectCentreShown(_ name: String, in view: NSView) async {
-        guard let window = view.window, let image = windowImage(window) else {
-            return skip(name, because: "the window server gives no picture of this process's window here", .environment)
+        guard let window = view.window, let image = await windowImage(window) else {
+            return skip(name, because: OwnWindowCapture.unavailableReason ?? "no picture of the window", .environment)
         }
         let rect = view.convert(view.bounds, to: nil)
         let scale = CGFloat(image.width) / window.frame.width
@@ -203,7 +204,7 @@ extension SelfTest {
         window.orderFront(nil)
         var detail = ""
         let shown = await waitUntilAsync(timeout: .seconds(5)) {
-            guard let image = windowImage(window) else { return false }
+            guard let image = await windowImage(window) else { return false }
             let rect = view.convert(view.bounds, to: nil)
             let windowHeight = window.frame.height
             let scale = CGFloat(image.width) / window.frame.width
@@ -227,8 +228,8 @@ extension SelfTest {
             detail = wrong.joined(separator: "; ")
             return wrong.isEmpty
         }
-        guard let image = windowImage(window) else {
-            return skip(name, because: "the window server gives no picture of this process's window here", .environment)
+        guard let image = await windowImage(window) else {
+            return skip(name, because: OwnWindowCapture.unavailableReason ?? "no picture of the window", .environment)
         }
         // SELFTEST_PICTURES=<directory> keeps the pictures, to look at.
         if let directory = ProcessInfo.processInfo.environment["SELFTEST_PICTURES"] {
@@ -239,17 +240,10 @@ extension SelfTest {
         check(name, shown, detail: detail)
     }
 
-    private typealias CreateImage = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
-
-    /// `CGWindowListCreateImage`, which the macOS 15 SDK and later keep
-    /// from Swift, for a window of this process.
-    private static func windowImage(_ window: NSWindow) -> CGImage? {
-        guard window.windowNumber > 0,
-              let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage")
-        else { return nil }
-        let create = unsafeBitCast(symbol, to: CreateImage.self)
-        // kCGWindowListOptionIncludingWindow, kCGWindowImageBoundsIgnoreFraming
-        return create(.null, 1 << 3, UInt32(window.windowNumber), 1 << 0)?.takeRetainedValue()
+    /// `window` as the screen shows it (``OwnWindowCapture``); nil
+    /// without Screen Recording permission.
+    private static func windowImage(_ window: NSWindow) async -> CGImage? {
+        await OwnWindowCapture.image(of: window)
     }
 
     nonisolated private static func samplePixel(_ image: CGImage, x: Int, y: Int) -> (r: Int, g: Int, b: Int)? {
