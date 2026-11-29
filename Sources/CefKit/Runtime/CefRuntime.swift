@@ -664,6 +664,12 @@ public final class CefRuntime {
         messagePump?.isRunningChromiumLoop == true
     }
 
+    /// Whether Chromium's loop runs below `-[NSApplication run]`, as in
+    /// Chrome, rather than inside it. For tests.
+    @_spi(Testing) public var runsChromiumLoopBelowApplication: Bool {
+        messagePump?.runsUnderApplication == true && isRunningChromiumMessageLoop
+    }
+
     /// Follows windows, the app and the system, and publishes each
     /// page's ``CefPage/lifecycle``.
     @ObservationIgnored private(set) lazy var lifecycleCoordinator = CefLifecycleCoordinator()

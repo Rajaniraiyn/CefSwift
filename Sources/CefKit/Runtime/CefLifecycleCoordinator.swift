@@ -42,16 +42,18 @@ extension CefRuntime {
     /// ``reducedOffscreenFrameRate`` frames a second: on an animated page that
     /// halves the CPU time a page takes at 60 frames a second. Hidden
     /// pages draw nothing in any case, and windows Chromium draws itself
-    /// keep the display's rate. Whatever the conditions, an idle Chromium's
-    /// main-thread loop runs every ``idleMessageLoopInterval``.
+    /// keep the display's rate. With ``CefRuntime/MessageLoop/external``,
+    /// an idle Chromium's main-thread loop runs every
+    /// ``idleMessageLoopInterval`` whatever the conditions.
     public struct EnergyPolicy: Sendable, Equatable {
         /// The highest frame rate offscreen pages draw at while energy is
         /// constrained; `nil` keeps each page's own rate.
         public var reducedOffscreenFrameRate: Int?
 
-        /// How often CefKit runs Chromium's main-thread loop once Chromium
-        /// has asked for no work for a quarter of a second; `nil` runs it
-        /// 30 times a second whatever Chromium is doing, as cefclient does.
+        /// With ``CefRuntime/MessageLoop/external`` only: how often CefKit
+        /// runs Chromium's main-thread loop once Chromium has asked for no
+        /// work for a quarter of a second; `nil` runs it 30 times a second
+        /// whatever Chromium is doing, as cefclient does.
         ///
         /// CEF does not report the timers Chromium's main thread sets for
         /// itself, so CefKit looks for due work on its own: 30 times a
@@ -61,8 +63,8 @@ extension CefRuntime {
         /// process does). A timer of the main thread's own can then run up
         /// to that much late. The default, a quarter of a second, wakes an
         /// idle app about 4 times a second instead of 30. With
-        /// ``CefRuntime/MessageLoop/chromium`` Chromium wakes itself, and
-        /// this has no effect.
+        /// ``CefRuntime/MessageLoop/chromium``, the default, Chromium wakes
+        /// itself when each timer is due, and this has no effect.
         public var idleMessageLoopInterval: Duration?
 
         public init(reducedOffscreenFrameRate: Int? = 30, idleMessageLoopInterval: Duration? = .milliseconds(250)) {
