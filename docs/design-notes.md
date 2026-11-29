@@ -2107,20 +2107,24 @@ exactly its input samples (unit test), and 5.1 AAC plays each channel in
 FLAC's place: 498, 750, 1002, 64, 1248 and 1500 Hz heard for 500, 750,
 1000, 62.5, 1250 and 1500 Hz written (the analyser's bins are 5.9 Hz wide).
 
-## System video decoders: measured, not built
+<a id="system-video-decoders-measured-not-built"></a>
+
+## System video decoders: the routes measured
 
 CEF's official builds cannot decode H.264 or HEVC, and unlike AAC
 ([System media decoders](guide.md#system-media-decoders)) there is no
 lossless, cheap format Chromium does decode that a decoded video frame can
 be rewritten into. These are the routes measured with CEF 158.0.6 on
 macOS 27.2.1, an Apple M2, by pages run in the Compat example
-(`-printValue`), and why none of them was built. SelfTest's `videoRoutes`
-group checks the facts they rest on against each CEF update.
+(`-printValue`). `services.systemMediaDecoders = .video` builds the
+second, re-encoding ([below](#the-re-encoding-route-built)); SelfTest's
+`videoRoutes` group checks the facts the table rests on against each CEF
+update.
 
 | Route | What it keeps | Result |
 |---|---|---|
 | WebCodecs `VideoDecoder` with `avc1` or `hvc1` | Everything: the page decodes in Chromium's sandboxed GPU process | Closed: `isConfigSupported` is `false` for `avc1.640028`, `avc1.42E01E`, `hvc1.1.6.L120.90` and `hev1.1.6.L93.B0`; `true` for `vp09.00.10.08` and `av01.0.04M.08`. CEF's build leaves H.264 and HEVC out (`proprietary_codecs`), WebCodecs' decoders included. (WebCodecs *encodes* `avc1.640028` through VideoToolbox; that does not help a page that must decode.) |
-| Decode in the media service (VideoToolbox), re-encode to VP9 or AV1 in the renderer (WebCodecs, libvpx/libaom in software), append that to a native `SourceBuffer` | Everything the element does: clock, `buffered`, seeking, full screen, picture in picture, `drawImage`, `requestVideoFrameCallback`; page content above the video stays above it | Feasible in throughput, not built: WebCodecs in real-time mode at 4 Mb/s encoded 1280×720 at 239–256 frames a second (VP9), 200–259 (VP8), 225 (AV1), and 1920×1080 at 170–187 (VP9), 55–111 (VP8), on synthetic frames, with the machine idle (load average 3); with its load at 30–45 the same runs gave 2 to 31. A 30 fps 1080p stream would spend about a sixth of the encoder's real-time capacity, every frame crosses two processes uncompressed (1080p NV12 is 3.1 MB, 93 MB/s at 30 fps), and the picture is lossy a second time at the bitrate the shim picks. See "The re-encoding route" below. |
+| Decode in the media service (VideoToolbox), re-encode to VP9 or AV1 in the renderer (WebCodecs, libvpx/libaom in software), append that to a native `SourceBuffer` | Everything the element does: clock, `buffered`, seeking, full screen, picture in picture, `drawImage`, `requestVideoFrameCallback`; page content above the video stays above it | Built, as `.video`: WebCodecs in real-time mode at 4 Mb/s encoded 1280×720 at 239–256 frames a second (VP9), 200–259 (VP8), 225 (AV1), and 1920×1080 at 170–187 (VP9), 55–111 (VP8), on synthetic frames, with the machine idle (load average 3); with its load at 30–45 the same runs gave 2 to 31. A 30 fps 1080p stream would spend about a sixth of the encoder's real-time capacity, every frame crosses two processes uncompressed (1080p NV12 is 3.1 MB, 93 MB/s at 30 fps), and the picture is lossy a second time at the bitrate the shim picks. See [The re-encoding route, built](#the-re-encoding-route-built). |
 | `MediaStream` (`srcObject`) from decoded frames, or WebRTC's H.264 decoder | The element's picture | Closed, as #28 found: a `MediaStream` replaces the element's clock, `buffered`, `duration` and seeking with a live stream's, which hls.js, Shaka and dash.js rely on; CEF lists no H.264 in `RTCRtpSender.getCapabilities`, and Blink refuses an encoded frame whose `payloadType` changed (0 of 300 frames decoded). |
 | Native layer over the element: decode in the media service, present in an `AVSampleBufferDisplayLayer` the app positions over the element's rectangle, timed by the element's clock; a black VP9 track of the same timeline in the element keeps its clock, `buffered` and size | The element's clock and events, and hardware decoding at about the cost of native playback | Not built. It shows the video, but over the page: whatever the page draws above the video — the player's controls, subtitles, an ad overlay — is hidden under the layer, the element itself shows black in full screen, picture in picture, `drawImage` and `requestVideoFrameCallback`, and clipping (`overflow`, `border-radius`, transforms, `clip-path`) is the page's to know and the app's to mimic. Chromium has no hole-punching for an embedder (its `VideoHoleFrame` is for Android and Cast), and a transparent video track still leaves the player's own background above a layer underneath. |
 
@@ -2141,30 +2145,332 @@ What the overlay route would need, measured as far as it goes:
   them. Not measured: whether VideoToolbox's hardware decoder opens in the
   App Sandbox service as AudioToolbox does.
 
-### The re-encoding route
+### The re-encoding route, built
 
-The one route that keeps the page's element whole is to hand Chromium a
-codec it decodes. For AAC that is lossless FLAC at about the cost of
-native playback; for video it is a second, lossy encode. The pieces exist
-and were measured separately:
+`services.systemMediaDecoders = .video`
+([guide](guide.md#system-media-decoders)) hands Chromium VP9 in place of
+H.264 and HEVC where the [direct route](#the-direct-route-measured)
+cannot apply: elements with native controls, and MediaSource pages that
+asked about VP8, VP9 or AV1. Measured on 2026-11-29 with CEF 158.0.6, macOS 27.2.1, an
+Apple M2 with 8 GB, on a machine shared with other builds (load average 3
+to 6).
 
-1. The shim already demuxes MP4 video (`avcC`, `hvcC`, sample flags and
-   composition offsets in `mp4.js`).
-2. The media service would decode with VideoToolbox, in hardware, and
-   return NV12 frames in shared memory (3.1 MB a 1080p frame).
-3. The renderer would wrap each in a `VideoFrame` and encode it with
-   WebCodecs, VP9 at 170–256 frames a second here, keeping the source's
-   timestamps and key frames, and append the result as `vp09` in
-   fragmented MP4 (the FLAC writer's boxes with a `vpcC` sample entry) to
-   a native `SourceBuffer`.
+```text
+renderer (MediaShim)   demux MP4 (avcC/hvcC, samples)                      wire payload
+  │  cefswift.media.decodeVideo, ≤ 24 MB of frames a request
+browser                relays the packets; copies each IOSurface once      shared memory to the renderer
+  │  decodeVideo(…) → [IOSurface]                                          XPC, no copy
+<App> Media.xpc        VTDecompressionSession, hardware, NV12 video range  App Sandbox
+renderer               VideoFrame (transfer) → VideoEncoder vp09 realtime → fMP4 → native appendBuffer
+```
 
-What is left to measure before building it: the CPU of the whole chain
-against native VP9 playback, which the encoder dominates; the quality loss
-at a bitrate that keeps the buffer within Chromium's 150 MB video limit;
-and how far ahead of the playhead the chain must run, since a seek
-outside what is encoded costs a decode and an encode of the GOP before the
-first frame. Until then, H.264 and HEVC pages stay with WebKit (the Browser
-example's WebKit tabs), and the app decides when to hand a page over.
+**Which codec to hand Chromium.** VideoToolbox on this Mac encodes H.264,
+HEVC and ProRes in hardware and nothing Chromium decodes
+(`VTCopyVideoEncoderList`), and decodes neither VP9 nor AV1 in hardware,
+so the second encode is Chromium's, in software. Encoding 300 frames of
+1920×1080 at a paced 30 a second with WebCodecs in real-time mode (a
+scrolling texture, harder than the clips below) took, in the renderer:
+
+| Codec | CPU for 10 s | Bitrate it made |
+|---|---|---|
+| VP9, 6 Mb/s asked, chosen | 10.1 s | 5.8 Mb/s |
+| VP9, 3 Mb/s | 8.8 s | 3.9 Mb/s |
+| VP9, 12 Mb/s | 14.1 s | 9.0 Mb/s |
+| AV1 (`av01.0.08M.08`), 6 Mb/s | 9.6 s | 3.6 Mb/s |
+| VP8, 6 Mb/s | 32.1 s | 6.0 Mb/s |
+
+AV1 encodes for about VP9's cost, but decoding it costs more: the same
+clip as native AV1 (dav1d) took 4.2 s of renderer CPU per 16 s of playback,
+as native VP9 1.3 to 1.4 s. VP9 at 0.1 bit a pixel a frame (6 Mb/s at
+1080p30, clamped to 1.5–40 Mb/s) is what `.video` uses.
+
+**Where the time goes.** Per process over 16 s of the H.264 clip below:
+renderer 10.6 to 11.6 s (the VP9 encode, Chromium's VP9 decode, the
+shim), browser process 0.8 to 1.4 s (one copy of each frame, 93 MB/s at
+1080p30), GPU process 0.7 to 1.3 s, media service 0.10 to 0.13 s: the
+decode is in hardware, also in the sandboxed service. The same clip as
+native VP9 without the shim: renderer 1.3 s, browser process 0.8 to 1.1 s,
+GPU process 1.1 to 1.6 s.
+
+**Against WebKit.** A 30-second 1920×1080 clip at 30 fps (a scrolling
+texture, a gradient, a moving square; H.264 High at 8 Mb/s or HEVC Main at
+5 Mb/s, with AAC; made with AVFoundation), played by `<video src>` from a
+local HTTP server for 25 s after its first frame, in the Compat example
+(windowed) and in a `WKWebView`, three alternating runs each, median and
+range. CPU is every process of the engine (the app, its helpers or WebKit's
+WebContent, GPU and Networking processes, and the media service) from 6 s
+to about 24 s after launch; energy impact is `top`'s `POWER` column summed
+over those processes (`powermetrics` needs root, which this machine's
+account does not have); memory is `footprint`'s `phys_footprint` summed.
+
+| | Chromium, `.video`, H.264 | WebKit, H.264 | Chromium, `.video`, HEVC | WebKit, HEVC |
+|---|---|---|---|---|
+| CPU, % of one core | 82 (81–101) | 11 (11–12) | 82 (79–89) | 15 (10–15) |
+| Energy impact | 77 (70–91) | 9.7 (4.8–10.4) | 87 (74–103) | 12.8 (6.3–13.9) |
+| Memory | 559 MB (547–582) | 152 MB | 537 MB (537–564) | 151 MB |
+| First frame after `src` | 577 ms (577–696) | 254 ms (229–304) | 596 ms (571–642) | 266 ms (221–275) |
+| Frames dropped | 0 of 729 | 0 of 721 | 0 of 713 | 0 of 716 |
+| Frame shown against the clock | −2.6 ms (−13 to +12) | 0.0 ms (±1) | −4.3 ms (−7 to +7) | −0.1 ms (±1) |
+| Frame number read back | the clock's frame | the clock's frame | within one frame | the clock's frame |
+
+Native VP9 of the same clip in Chromium, for scale: 12 to 25 % CPU, 265 MB,
+first frame in 290 to 310 ms. "Frame shown against the clock" is the
+frame's `mediaTime` less the element's clock at its `expectedDisplayTime`
+(`requestVideoFrameCallback`); both engines drive the clock from the
+audio, so it is the picture's offset from the sound. The frame number is
+read from the picture (a row of blocks) every 15 frames.
+
+So the route works and keeps up, at about seven times WebKit's CPU and
+three and a half times its memory. Most of the memory is the renderer
+(300 MB against 100 MB for native VP9): libvpx's encoder at 1080p and the
+frames in flight. Two things the numbers decided:
+
+- **Frames leave a request in presentation order but are encoded after
+  every sample that shows earlier has been decoded.** With B-frames a
+  request of eight frames can end before a frame that shows inside it; a
+  first version encoded each request on its own and lost one frame in
+  eight at batch boundaries (609 of 729 frames). Holding a frame until no
+  sample left to decode shows before it made it 729 of 729.
+- **The service keeps the last four replies' surfaces out of the
+  decoder's pool.** With two, the browser process's copy took 9.9 s of CPU
+  per 16 s instead of 1.0 s.
+
+The renderer frees each frame's 3 MB as soon as the encoder has it
+(`VideoFrame`'s `transfer`, then `ArrayBuffer.prototype.transfer(0)`),
+which took the renderer from 414 to 300 MB.
+
+**Seeking and start.** A file's first chunk is half a second, so the
+first frame waits for one hardware decode and one encode of fifteen frames;
+later chunks are two seconds, kept up to eight seconds ahead and ten
+behind. A seek outside what is buffered starts at the key frame before
+the target. Not measured: quality against the source (the second encode
+is lossy, at the bitrate above); 4K, where 0.1 bit a pixel is 25 Mb/s
+and the encoder has four times the pixels; MSE players under
+adaptive switching, where each new initialization segment starts a new
+decoder and encoder.
+
+### The direct route, measured
+
+Since 2026-11-29 `.video` does not encode again where it can avoid it. An
+element without native controls shows the service's frames itself: the
+renderer wraps each in a `VideoFrame` and writes it to a
+`MediaStreamTrackGenerator`, the element's `srcObject`. A clock element of
+the shim's, never in the document, plays the media: the AAC as FLAC, and in
+place of the video a placeholder VP9 track of 64×64 black key frames at the
+source's times, so its clock, `buffered`, seeking and events are
+Chromium's. The page's element answers for the clock element (time,
+duration, `paused`, `buffered`, `readyState`, `play()`, `pause()`, the
+media events, Web Audio's `createMediaElementSource`), and at each
+animation frame the frame the clock will be at when it reaches the screen
+is written. The lead is corrected from `requestVideoFrameCallback`'s
+display times (60 ms to start with); since, a worker writes the frames
+([Frames as IOSurfaces, measured](#frames-as-iosurfaces-measured),
+"Timing"). Frames are decoded half a second ahead; compressed samples are kept by time and decoded from the key frame
+before a seek.
+
+Measured as the table above, three alternating runs on a quieter machine
+(load average 1.6 to 3.5), median and range:
+
+| | Direct, H.264 | WebKit, H.264 | Direct, HEVC | WebKit, HEVC |
+|---|---|---|---|---|
+| CPU, % of one core | 37 (37–38) | 16 (16–17) | 39 (37–39) | 16 (16) |
+| Energy impact | 34.5 (32–35) | 14.0 (13–15) | 34.2 (32–35) | 14.1 (13.5–15) |
+| Memory | 325 MB (315–326) | 148 MB | 323 MB (304–326) | 145 MB |
+| First frame after `src` | 269 ms (266–301) | 152 ms (151–216) | 278 ms (220–294) | 190 ms (181–196) |
+| Frames dropped | 0 of 747 | 0 of 721 | 0 of 747 | 0 of 717 |
+| Picture against the clock, 5th to 95th percentile | −8 to +29 ms | −0.9 to +0.7 ms | −24 to +31 ms | −0.9 to +0.7 ms |
+| Frames within ±20 ms | 76–96 % | 100 % | 71–97 % | 100 % |
+
+Against the VP9 route (82 % of a core, 550 MB, first frame in 0.6 s) it
+takes less than half the CPU and 60 % of the memory, with no second lossy
+encode. Against WebKit it takes 2.3 to 2.4 times the CPU and energy and
+2.2 times the memory: the frames still cross three processes uncompressed
+(the service's IOSurface, the browser process's copy into shared memory,
+the renderer's ArrayBuffer, then the upload to the GPU), 93 MB/s at
+1080p30, where WebKit shows the decoder's IOSurface as it is (the
+browser process's copy is gone since: [Frames as IOSurfaces,
+measured](#frames-as-iosurfaces-measured)). Per 16 s:
+renderer 2.3 to 3.0 s, browser process 1.3 to 1.8 s, GPU process 0.9 to
+1.3 s, the media service 0.1 s. The mean offset is under a millisecond;
+the spread is the display's: 30 frames a second on a 60 Hz display, timed
+from animation frames, put some frames a refresh early or late, where
+WebKit presents each frame at its time.
+
+Two things did not work:
+
+- An ArrayBuffer over the message's shared memory, to save the renderer's
+  copy: `cef_v8_value_create_array_buffer` always returns null with V8's
+  sandbox, which CEF 158 has on.
+- On a loaded machine (another build running, 2 GB of swap in use), 5 of
+  11 launches ran in a second mode: browser process 10 to 11 s and
+  renderer 8 s per 16 s, GPU process half its usual, with the same work
+  done (113 decode requests, 900 frames written). Not explained then; it
+  did not happen in the runs of the table. The instructions each process
+  retires do not change between the modes (see [Frames as IOSurfaces,
+  measured](#frames-as-iosurfaces-measured)): it is the same work at a
+  lower clock or on the efficiency cores.
+
+What a page can tell, beyond the VP9 route's list: the forwarded media
+events have `isTrusted` false; `captureStream()` on the element has no
+audio track; picture in picture's own play and pause act on the element's
+stream, not the clock (not tested); full screen was not tested. A
+MediaSource takes the direct route only if the page has not asked
+`isTypeSupported` or `decodingInfo` about VP8, VP9 or AV1 first (such a
+page may well choose them, and they stay native); otherwise, and for
+elements with native `controls`, video takes the VP9 route.
+`CEFSWIFT_DIRECT_VIDEO=0` in the app's environment sends all of it there.
+
+The other routes looked at for this:
+
+- **WebCodecs' hardware encoders.** `VideoEncoder.isConfigSupported` with
+  `hardwareAcceleration: 'prefer-hardware'` says yes for `avc1.640028`
+  (VideoToolbox) and no for HEVC, VP9 and AV1; an H.264 re-encode is no
+  use, since Chromium decodes no `avc1` (`MediaSource.isTypeSupported` and
+  `VideoDecoder.isConfigSupported` are false). Dropped.
+- **A cheaper VP9.** WebCodecs exposes no speed setting (`cpu-used`); real
+  time is already libvpx's fastest. Halving the bitrate saved 13 % of the
+  encode (the table in "Which codec"); key frames already follow the
+  source's; dropping frames would drop frames. Not pursued: the direct
+  route costs less than half.
+
+### Frames as IOSurfaces, measured
+
+Since 2026-11-29 the browser process copies no pixels, the renderer
+copies each frame once, when it shows it, and a worker writes the frames
+at their refresh. Measured on 2026-11-29 with CEF 158.0.6 on macOS
+27.2.1, an Apple M2 with 8 GB, with Chromium's message loop (the default
+since then), on a machine shared with other builds and benchmarks (load
+average 1.2 to 24): the 1080p30 clips of the tables above, played by
+`bench.html` for 22 s after the first frame, each process's counters
+from 6 s to 22 s after launch, footprint at 14 s. "Before" is the direct
+route as first built (the table above's code). Medians of sixteen
+runs after, seven before, four of WebKit, interleaved; HEVC one each.
+
+**Instructions, not CPU time.** On this machine the CPU time of a run
+moved by up to half from one launch to the next with the same work done
+(14 to 47 % of a core for the same build): a run on the efficiency
+cores, or at a lower clock, takes longer for the same instructions. That
+is the "second mode" above. The instructions each process retires
+(`proc_pid_rusage`, `ri_instructions`) stayed within about a tenth from
+run to run, so they are the measure here, in millions a second.
+
+| H.264 | Before | After | WebKit |
+|---|---|---|---|
+| Instructions, millions a second, all processes | 660 (618–746) | 415 (367–458, one run at load 24: 629) | 370 (358–372) |
+| browser process (WebKit: the app) | 186 | 81 | 29 |
+| renderer | 333 | 221 | |
+| GPU process | 103 | 75 | |
+| network, audio and media service | 37 | 37 | |
+| WebKit's WebContent, GPU and Networking | | | 341 |
+| Memory | 342 MB (323–358) | 320 MB (306–356) | 149 MB |
+| of it the renderer's | 109 MB | 79 MB | |
+| First frame after `src` | 383 ms (288–1152) | 134 ms (116–382) | 252 ms (157–379) |
+| Frames dropped | 0 | 0 | 0 |
+| Frame number read back | the clock's frame | the clock's frame | the clock's frame |
+| Frames within ±20 ms of the clock, each run | 69, 77, 80, 88, 90, 91, 96 % | 100 % in 14 runs; 81 and 96 % | 100 % |
+| Picture against the clock, each run's mean | 0 ms | −14 to +7 ms | 0 ms |
+
+HEVC: 660, 374 and 362 million instructions a second, 346, 343 and
+143 MB, first frame in 349, 160 and 256 ms, 90, 100 and 100 % of frames
+within ±20 ms. The VP9 route (`CEFSWIFT_DIRECT_VIDEO=0`, measured before
+the worker) changed little, its renderer's encode being most of it:
+6,448 and 6,295 million instructions a second (95 and 94 % of a core),
+559 and 567 MB. An idle page, before Chromium's loop was the default:
+63 to 140 million instructions a second in this app (most of it CEF's
+external pump in the browser process), 18 in WebKit; 165 to 183 MB
+against 68 to 71.
+
+Chrome for Testing 158.0.8127.88, which decodes H.264 itself (in its GPU
+process), was to be the scale for Chrome's own builds; launched from this
+harness its pages did not play (its child processes could not reach its
+Mach port rendezvous), so it has no row.
+
+**Timing.** Before, each animation frame wrote the frame the clock would
+be at when it reached the screen, by a lead steered from the frames'
+error. Two things put a frame a refresh early or late, in 4 to 31 % of
+frames a run. The lead cannot change the error but by a whole refresh,
+so steering it walked the frames' phase onto a refresh boundary; and a
+frame written on the page's main thread missed its refresh whenever the
+page kept that thread busy (`bench.html` reads a frame back into a
+canvas every fifteen). Now the renderer copies each frame into a
+`VideoFrame` 150 ms ahead and hands it to a worker of the shim's, which
+holds the generator's stream. The worker writes each frame halfway
+between two refreshes (from the animation frames' times, which the main
+thread sends it), at the time the clock reaches the frame less the
+latency to the screen it measures, and each frame's slot follows the
+last one's by the frames' spacing, so that the clock's jitter cannot
+split neighbours across a refresh; a drift of more than three quarters
+of a refresh moves the slots. Each run's picture then sits at a steady
+offset from the sound within a refresh (−14 to +7 ms in these runs,
+the picture late by at most 14 ms), where WebKit's is 0. Two runs of
+sixteen still had frames a refresh off (19 and 4 % of them), not
+explained. Writing at the
+refresh nearest the frame's time from the main thread (no worker) gave
+85 to 98 %; also steering the slots by the offset the page's element
+reports, 71 to 100 %.
+
+**What changed.**
+
+- **The frame port.** XPC hands the browser process the decoder's
+  IOSurfaces without a copy; the browser process used to copy each into
+  the CEF message's shared memory (93 MB/s at 1080p30), and the renderer
+  to copy it again into an ArrayBuffer. Now the surfaces go on to the
+  renderer as Mach ports ([architecture](architecture.md#page-facing-features),
+  "The frame port"), and the browser process does no more work than for
+  an idle page.
+- **Frames stay in the service until shown.** The renderer holds a
+  decoded frame as its surface, marked in use so that the decoder's pool
+  does not hand it out again, and copies it when the clock reaches it:
+  the half second decoded ahead no longer sits in the renderer's heap.
+  The copy goes into one ArrayBuffer kept for the purpose, from which the
+  `VideoFrame` copies in turn; a new ArrayBuffer a frame, `transfer`red to
+  the `VideoFrame`, took about 20 million more instructions a second in
+  the renderer (its memory mapped and faulted in each time). The surfaces
+  stay mapped between frames, as the pool hands out the same few again;
+  looking each up afresh took about 20 million more.
+- **One placeholder frame a group of pictures, for files.** The clock
+  element's placeholder track had one tiny VP9 frame a video frame, and
+  each cost the GPU process too (27 million instructions a second at 30
+  fps). For a file, whose MediaSource is the shim's and never the page's,
+  it now has one a group of pictures, as long as the group. A page's
+  MediaSource keeps one a frame: its `buffered` after a `remove` that
+  ends inside a group must stay what it was.
+- **The first frame.** The first frame waited for the service's launch,
+  VideoToolbox's first session in it (about 70 ms) and, on the service's
+  one queue, the decode of the file's first ten seconds of audio. Now the
+  shim asks for the service when a page sets a media file as a `src` or
+  asks about a type it plays (`cefswift.media.prepare`), which starts it
+  and opens a session; audio and video decode on a queue each; the first
+  chunk of a file with video is half a second; and the first request
+  after a start or seek is the key frame alone.
+
+**Where it goes now.** The browser process's 81 million instructions a
+second are about what it spends on an idle page (with CEF's external
+pump, before Chromium's loop was the default, 51 to 112 million; WebKit's
+idle page: 18 million for all its processes). Writing no frame at all to the element (decoding,
+the clock element and the sound only) took the renderer 78 million and
+the GPU process 39; copying the frames but not writing them, the renderer
+180 (before the changes above). The rest is Chromium's own way with a
+`MediaStreamTrackGenerator`'s frames: the renderer copies each into a
+`GpuMemoryBuffer` on its worker threads, the GPU process composites it,
+and the browser process draws the window's layer. A page's JavaScript has
+no way to hand Chromium a frame already on the GPU, and CEF's API none to
+hand it an IOSurface.
+
+**What did not work, or was not used.**
+
+- IOSurfaces looked up by a global identifier (`kIOSurfaceIsGlobal`,
+  `IOSurfaceLookup`): the renderer's sandbox allows it and it saved as
+  much as the frame port, but any process could then read a page's
+  frames.
+- Animation frames only when a frame is due, a timer in between: no
+  change in any process. Writing half a refresh after each animation
+  frame, from the main thread: no better.
+- An `<audio>` element as the clock, which decodes no video at all: no
+  better than one placeholder frame a group of pictures.
+- Starting the service with the runtime: the first frame would no longer
+  wait for its launch, but every app with the option would run it from
+  launch; not done.
 
 ## Rewriting response bodies
 

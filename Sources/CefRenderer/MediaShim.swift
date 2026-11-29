@@ -15,6 +15,20 @@ import CefBase
 ///   packets, sizes, timing)` sends the packets to the browser process,
 ///   which relays them to the media service, and returns a promise of the
 ///   FLAC segments to append.
+/// - `decodeVideo(stream, discontinuity, codec, width, height,
+///   configuration, packets, sizes, timing)` does the same for H.264 or
+///   HEVC and returns a promise of the frames: an ArrayBuffer of their
+///   size and times, then one of `NV12` per frame. Where the renderer
+///   has a frame port (`MediaFrames`), the frames stay in the media
+///   service's IOSurfaces and the second ArrayBuffer holds a handle per
+///   frame (`Float64`s) instead.
+/// - `video` is whether the app turned video on; `direct`, whether its
+///   frames go straight to the element (presenter.js).
+/// - `copyFrame(handle, buffer)` copies a held frame into the
+///   ArrayBuffer as tightly packed `NV12`, lets it go and returns the
+///   bytes written (0 when the handle is not held or the buffer is too
+///   small); `dropFrame(handle)` lets it go unread.
+/// - `prepare()` has the browser process start the media service.
 /// - `release(stream)` forgets a stream.
 /// - `function(name, implementation)` returns a native function named
 ///   `name` that calls `implementation` with its `this` and arguments and
@@ -33,6 +47,12 @@ final class MediaShim: CefRendererExtension {
 
     private var pending: [Int32: Pending] = [:]
     private var nextRequest: Int32 = 0
+    /// What the app turned on: `audio`, `video`.
+    private let kinds: Set<String>
+
+    init(kinds: Set<String>) {
+        self.kinds = kinds
+    }
 
     func contextCreated(_ context: V8Context, in frame: CefRendererFrame) {
         guard let mainWorld = frame.mainWorldContext, mainWorld.isSame(context) else { return }
@@ -50,6 +70,7 @@ final class MediaShim: CefRendererExtension {
         for (request, entry) in pending where entry.context.isSame(context) {
             pending[request] = nil
         }
+        if MediaFrames.shared.isAvailable { MediaFrames.shared.drop(in: context) }
     }
 
     /// The object handed to the script. It keeps its context's wrapper,
@@ -62,6 +83,36 @@ final class MediaShim: CefRendererExtension {
                 return V8Value.function("decode") { [weak self] _, arguments in
                     guard let self, arguments.count >= 9 else { return .success(nil) }
                     return .success(self.decode(arguments, in: context))
+                }
+            case "decodeVideo":
+                return V8Value.function("decodeVideo") { [weak self] _, arguments in
+                    guard let self, arguments.count >= 9 else { return .success(nil) }
+                    return .success(self.decode(arguments, in: context, video: true))
+                }
+            case "copyFrame":
+                return V8Value.function("copyFrame") { _, arguments in
+                    guard arguments.count >= 2, let bytes = arguments[1].arrayBufferBytes else { return .success(V8Value.double(0)) }
+                    let written = MediaFrames.shared.copy(arguments[0].doubleValue, into: UnsafeMutableRawBufferPointer(mutating: bytes))
+                    return .success(V8Value.double(Double(written)))
+                }
+            case "dropFrame":
+                return V8Value.function("dropFrame") { _, arguments in
+                    if let handle = arguments.first?.doubleValue { MediaFrames.shared.drop(handle) }
+                    return .success(nil)
+                }
+            case "audio":
+                return V8Value.bool(kinds.contains("audio"))
+            case "video":
+                return V8Value.bool(kinds.contains("video"))
+            case "direct":
+                return V8Value.bool(kinds.contains("direct"))
+            case "prepare":
+                return V8Value.function("prepare") { _, _ in
+                    // A header alone: a message without a payload is dropped.
+                    var buffer = CefWireBuffer()
+                    buffer.append(header: CefWireHeader(target: 0))
+                    Self.send(buffer, CefMediaMessage.prepare, from: context)
+                    return .success(nil)
                 }
             case "release":
                 return V8Value.function("release") { _, arguments in
@@ -97,7 +148,10 @@ final class MediaShim: CefRendererExtension {
 
     // MARK: Decoding
 
-    private func decode(_ arguments: [V8Value], in context: V8Context) -> V8Value? {
+    /// Audio: stream, discontinuity, codec, rate, channels, then four
+    /// byte runs. Video: the same with width and height for rate and
+    /// channels.
+    private func decode(_ arguments: [V8Value], in context: V8Context, video: Bool = false) -> V8Value? {
         guard let promise = V8Value.promise() else { return nil }
         nextRequest &+= 1
         let request = nextRequest
@@ -116,7 +170,9 @@ final class MediaShim: CefRendererExtension {
             nonisolated(unsafe) let source = bytes
             buffer.append(bytes: bytes.count) { target in target.copyMemory(from: source.baseAddress!, byteCount: source.count) }
         }
-        if Self.send(buffer, CefMediaMessage.decode, from: context) {
+        // Video frames can come as IOSurfaces to this process's frame port.
+        if video, MediaFrames.shared.isAvailable { buffer.append(MediaFrames.shared.token) }
+        if Self.send(buffer, video ? CefMediaMessage.decodeVideo : CefMediaMessage.decode, from: context) {
             pending[request] = Pending(context: context, promise: promise)
         } else {
             promise.reject("The document is closing.")
@@ -140,6 +196,24 @@ final class MediaShim: CefRendererExtension {
         entry.context.entered {
             guard header.succeeded != 0 else {
                 entry.promise.reject((try? reader.readString()) ?? "The system decoder could not decode the audio.")
+                return
+            }
+            // Frames on the frame port: the times, then the marker.
+            var probe = reader
+            if let times = try? probe.readBytes(), (try? probe.readString()) == CefMediaMessage.surfacesMarker {
+                let count = max(0, (times.count / 8 - 2) / 3)
+                let handles = MediaFrames.shared.take(request: header.call, count: count, for: entry.context)
+                guard let timesValue = V8Value.arrayBuffer(copying: times),
+                      let handlesValue = handles.withUnsafeBytes({ V8Value.arrayBuffer(copying: $0) })
+                else {
+                    for handle in handles { MediaFrames.shared.drop(handle) }
+                    entry.promise.reject("The media service sent a malformed reply.")
+                    return
+                }
+                let list = V8Value.array(count: 2)
+                list.set(0, timesValue)
+                list.set(1, handlesValue)
+                entry.promise.resolve(list)
                 return
             }
             var segments: [V8Value] = []

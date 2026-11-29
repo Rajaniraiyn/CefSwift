@@ -3,6 +3,15 @@
 // with their times and gets back FLAC in fragmented MP4, ready to append
 // to a native `audio/mp4; codecs="flac"` SourceBuffer in one call.
 let nextStream = 0;
+// Asks the browser process, once a document, to start the media service:
+// its launch and VideoToolbox's first session would otherwise be the
+// first frame's wait.
+let servicePrepared = false;
+function prepareService() {
+  if (servicePrepared || typeof native.prepare !== 'function') return;
+  servicePrepared = true;
+  try { native.prepare(); } catch (e) {}
+}
 class SystemAudioStream {
   // `decoder`: {codec, configuration: Uint8Array, rate, channels}.
   constructor(decoder) { this.id = ++nextStream; this.decoder = decoder; this.discontinuity = true; }
@@ -10,7 +19,15 @@ class SystemAudioStream {
   // `packets`: [{pts, dur, data: Uint8Array}] in decode order, times in
   // seconds. Resolves to the bytes to append; empty when there is nothing.
   async decode(packets) {
-    if (!packets.length) return new Uint8Array(0);
+    const segments = await this.segments(packets);
+    if (segments.length === 1) return segments[0];
+    return FMP4.concat(segments);
+  }
+
+  // The same as `decode`, as the service's segments: an initialization
+  // segment when the format changes, then media segments.
+  async segments(packets) {
+    if (!packets.length) return [];
     let size = 0; for (const p of packets) size += p.data.length;
     const joined = new Uint8Array(size);
     const sizes = new Uint32Array(packets.length), timing = new Float64Array(packets.length * 2);
@@ -21,11 +38,7 @@ class SystemAudioStream {
     const config = configuration.byteOffset === 0 && configuration.byteLength === configuration.buffer.byteLength
       ? configuration.buffer : configuration.slice().buffer;
     const segments = await native.decode(this.id, discontinuity, codec, rate, channels, config, joined.buffer, sizes.buffer, timing.buffer);
-    if (segments.length === 1) return new Uint8Array(segments[0]);
-    let total = 0; for (const s of segments) total += s.byteLength;
-    const out = new Uint8Array(total); let at = 0;
-    for (const s of segments) { out.set(new Uint8Array(s), at); at += s.byteLength; }
-    return out;
+    return Array.from(segments, (s) => new Uint8Array(s));
   }
 
   // The next packets do not continue the last ones (a seek, an abort).
