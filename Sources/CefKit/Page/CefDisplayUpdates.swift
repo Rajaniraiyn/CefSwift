@@ -32,7 +32,15 @@ final class CefDisplayUpdates {
         }
         guard !isScheduled else { return }
         isScheduled = true
-        let wait = max(0, lastFlush + Self.frameInterval - ProcessInfo.processInfo.systemUptime)
+        let wait = lastFlush + Self.frameInterval - ProcessInfo.processInfo.systemUptime
+        // Nothing to wait for: the next pass of the run loop, without a
+        // timer, which would wake the process once more for each change.
+        guard wait > 0 else {
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { CefDisplayUpdates.shared.flush() }
+            }
+            return
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
             MainActor.assumeIsolated { CefDisplayUpdates.shared.flush() }
         }

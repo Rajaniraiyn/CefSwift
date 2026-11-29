@@ -256,6 +256,13 @@ def measure(browser, port, profile, options, beacons):
     try:
         browser.show_each_tab(profile, [front, *background])
         loads = bench.wait_for(beacons, run, len(background), "load", options.timeout)
+        # Under load, Chrome can leave a tab it was shown for a second
+        # unloaded; show them again, so every browser runs every page.
+        for _ in range(3):
+            if len({entry["page"] for entry in loads}) >= len(background):
+                break
+            browser.show_each_tab(profile, [front, *background])
+            loads = bench.wait_for(beacons, run, len(background), "load", 30)
         result["loaded"] = len({entry["page"] for entry in loads})
         devtools = bench.devtools_port(profile)
         connection, session, target = page_session(devtools, f"http://ux.localhost:{port}/")
