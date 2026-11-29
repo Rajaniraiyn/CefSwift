@@ -245,8 +245,28 @@ extension CefPage {
         // Closing finishes when the view is gone.
         isChromiumBrowserClosing = true
         releaseParkedNativeView()
-        DispatchQueue.main.async { native.removeFromSuperview() }
+        DispatchQueue.main.async {
+            autoreleasepool { native.removeFromSuperview() }
+            Self.drainEventLoopPool()
+        }
         return true
+    }
+
+    /// Wakes AppKit's event loop with an empty event, so the autorelease
+    /// pool `nextEventMatchingMask` holds is drained now. AppKit and Core
+    /// Animation autorelease views they touch (hiding one asks its layer for
+    /// an action), and that pool is drained only when the next event
+    /// arrives: without one, as in a window nobody moves the pointer over,
+    /// a closed page's view outlived its page by as long as no event came,
+    /// and Chromium finishes closing a page only when its view is
+    /// deallocated (`on_before_close`). Chromium wakes its own loop the
+    /// same way.
+    static func drainEventLoopPool() {
+        guard let event = NSEvent.otherEvent(
+            with: .applicationDefined, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
+            context: nil, subtype: 0, data1: 0, data2: 0)
+        else { return }
+        NSApp.postEvent(event, atStart: false)
     }
 
     /// What a pending delegate decision belongs to, which decides when it
