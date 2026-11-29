@@ -2,7 +2,8 @@
 
 Five apps built on CefSwift (Browser, Gallery, Minimal, Compat, SelfTest),
 the Browser's WebKit library (`SystemEngine`) and an Xcode project, in a
-package of their own that depends on the checkout above it. They need
+package of their own that depends on the checkout above it, and a Sparkle
+example in a package of its own ([SparkleUpdates](#sparkleupdates)). They need
 macOS 15. Bundle and run one from the repository root:
 
 ```sh
@@ -187,6 +188,33 @@ another page, `-cacheDirectory <path>` keeps Chromium's data there,
 `-processPolicy automatic|onDemand|minimal` chooses a
 `CefRuntime.ProcessPolicy`, and `-protectedMedia YES` lets Chromium fetch
 Widevine.
+
+## SparkleUpdates
+
+Updates with [Sparkle 2](https://sparkle-project.org), in a package of its
+own (`SparkleUpdates/`) so that nothing else here depends on Sparkle: one
+window with one `CefWebView` showing the app's version, and Check for
+Updates… in the app menu. The updater starts only when the Info.plist has
+a public EdDSA key (`SUPublicEDKey`), so a plain bundle never asks the
+network.
+
+```sh
+cd Examples/SparkleUpdates
+swift package --allow-writing-to-package-directory --allow-network-connections all \
+    cef bundle --product SparkleExample
+./demo.sh               # 1.0 opens; App menu › Check for Updates… installs 1.1
+./demo.sh --unattended  # the same with no clicks: checks the installed version
+```
+
+`demo.sh` makes a throwaway EdDSA key pair (in `.build/demo`, never the
+keychain), bundles 1.0 and 1.1 with the key and a feed on `127.0.0.1`
+(`--info-plist`), runs Sparkle's `generate_appcast` over both archives
+(which signs them and makes the delta), serves the folder and opens 1.0.
+`--unattended` launches 1.0 with `-installUpdateNow YES`, which downloads
+and installs the update as soon as it finds it, then checks that 1.1 is
+installed and its signature valid.
+[Shipping updates with Sparkle](../docs/guide.md#shipping-updates-with-sparkle)
+covers a real release.
 
 ## Compat
 

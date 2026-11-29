@@ -69,7 +69,7 @@ export default defineConfig({
       },
       {
         label: "Ship",
-        items: ["ship/tracks", "ship/bundling", "ship/signing", "ship/notarization", "ship/sandbox", "ship/upgrading"],
+        items: ["ship/tracks", "ship/bundling", "ship/signing", "ship/notarization", "ship/updates", "ship/sandbox", "ship/upgrading"],
       },
       { label: "Reference", items: ["reference/known-limits", "reference/changelog", "reference/showcase"] },
     ],
