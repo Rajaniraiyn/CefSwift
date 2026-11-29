@@ -674,9 +674,11 @@ public final class CefPage: Identifiable {
     /// The page whose set-up (`bootstrap()`) the current task runs.
     @TaskLocal static var settingUp: ObjectIdentifier?
 
-    /// The NSView Chromium created for a windowed page.
+    /// The NSView Chromium created for a windowed page; nil once the page
+    /// is closing, when Chromium may already have freed it.
     public var nativeView: NSView? {
-        withHost { host -> NSView? in
+        guard !isChromiumBrowserClosing else { return nil }
+        return withHost { host -> NSView? in
             guard let handle = host.pointee.get_window_handle(host) else { return nil }
             return Unmanaged<NSView>.fromOpaque(handle).takeUnretainedValue()
         } ?? nil
