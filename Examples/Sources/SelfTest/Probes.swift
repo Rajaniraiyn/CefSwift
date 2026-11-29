@@ -21,6 +21,7 @@ extension SelfTest {
         "surfaceInventory": surfaceInventoryProbe,
         "widevine": widevineProbeChecks,
         "systemMedia": systemMediaProbeChecks,
+        "systemVideo": systemVideoProbeChecks,
         "profilePersistence": profilePersistenceProbeChecks,
         "launchPrompts": launchPromptsProbeChecks,
         "quitWhilePending": quitWhilePendingProbeChecks,
@@ -52,6 +53,9 @@ extension SelfTest {
             configuration.extraCommandLineSwitches["autoplay-policy"] = "no-user-gesture-required"
         case "messageLoop":
             configuration.messageLoop = .chromium
+        case "systemVideo":
+            configuration.services.systemMediaDecoders = [.audio, .video]
+            configuration.extraCommandLineSwitches["autoplay-policy"] = "no-user-gesture-required"
         case "launchPrompts":
             configureLaunchPromptsProbe(&configuration)
         case "extensionSurvey", "extensions":

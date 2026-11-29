@@ -194,13 +194,25 @@ package enum CefMediaMessage {
     /// `UInt32`s) and each packet's start and duration in seconds (bytes,
     /// little-endian `Float64` pairs).
     package static let decode = CefStaticString("cefswift.media.decode")
+    /// Header `target`: the stream, `call`: the request, `succeeded`: a
+    /// discontinuity. Values: the codec (`avc1`, `avc3`, `hvc1` or
+    /// `hev1`), the width and height, the decoder configuration (the
+    /// `avcC` or `hvcC` box's body, bytes), the packets (bytes), each
+    /// packet's size (bytes, little-endian `UInt32`s) and each packet's
+    /// start, duration in seconds and key flag (bytes, little-endian
+    /// `Float64` triples). The reply's values are the frames' size
+    /// and times (bytes, `Float64`s: width, height, then a start,
+    /// duration and key flag per frame) followed by each frame as tightly
+    /// packed `NV12` (bytes).
+    package static let decodeVideo = CefStaticString("cefswift.media.decodeVideo")
     /// Header `target`: the stream, no longer needed.
     package static let release = CefStaticString("cefswift.media.release")
 
     // Browser process → renderer.
 
     /// Header `call`: the request, `succeeded`. Values: the FLAC segments
-    /// to append, in order (bytes each), or the error message.
+    /// to append, in order (bytes each), or for `decodeVideo` the times
+    /// and frames; or the error message.
     package static let decoded = CefStaticString("cefswift.media.decoded")
 
     /// Whether a message's name is a media message's, compared without

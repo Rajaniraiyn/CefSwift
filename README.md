@@ -89,7 +89,7 @@ CefWebView(url: URL(string: "https://example.com")!)
 | Chromium updates | Bump `CEF_VERSION.json` (automated pull requests) | Rebase the fork every release | Electron releases | – |
 | Chrome extensions, `chrome://` pages | Yes | Yes | Partial, through Electron's API | No |
 | Chromium's tabs, bookmarks, history, suggestions | Yes, as Swift types | Yes | No | No |
-| H.264 and AAC | No; show those sites in a `WKWebView` | If built with proprietary codecs | Yes | Yes |
+| H.264 and AAC | Experimental, through macOS's decoders (video at about 2.3 times WebKit's CPU); or show those sites in a `WKWebView` | If built with proprietary codecs | Yes | Yes |
 | DRM | Widevine L3 (software) | Widevine, with Google's agreement | Widevine through castLabs' Electron build | FairPlay |
 | Mac App Store | No (no App Sandbox with official CEF) | No | Yes | Yes |
 
@@ -317,12 +317,16 @@ These come from CEF 158 and official CEF builds. The guide's
 - CefKit turns Chromium's `RemoteCoreAnimationAPI` feature off by default:
   with it on, pages Chromium draws itself do not reach the screen on
   macOS 27.2 ([why](docs/architecture.md#presenting-pages)).
-- No H.264 or HEVC video in Chromium pages, and Widevine only as a
-  software (L3) client. AAC, AC-3, E-AC-3 and Apple Lossless audio play
-  with the experimental system media decoders (`services.systemMediaDecoders`,
-  the `systemMediaDecoders` capability), in documents' main worlds and not
-  in workers or encrypted media
-  ([System media decoders](docs/guide.md#system-media-decoders)).
+- Chromium here has no H.264, HEVC or AAC of its own, and Widevine only
+  as a software (L3) client. The experimental system media decoders
+  (`services.systemMediaDecoders`, the `systemMediaDecoders` capability)
+  play AAC, AC-3, E-AC-3 and Apple Lossless audio (`.audio`) and clear
+  H.264 and HEVC video (`.video`) with macOS's decoders, in documents' main
+  worlds and not in workers or encrypted media. Video costs more than in
+  WebKit: 1080p takes about 2.3 times its CPU when the element has no
+  native controls, and about seven times (re-encoded as VP9) when it has
+  ([System media decoders](docs/guide.md#system-media-decoders),
+  [measurements](docs/design-notes.md#the-direct-route-measured)).
   Netflix-class streaming services play through WebKit tabs (a `WKWebView`,
   which has FairPlay), as the Browser example's `WebKitTabs` feature does
   ([Playing streaming services](docs/guide.md#playing-streaming-services)).

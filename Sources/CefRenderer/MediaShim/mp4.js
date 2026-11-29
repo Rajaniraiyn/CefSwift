@@ -44,6 +44,11 @@ const MP4 = (() => {
         let o = 6; for (let n = c[5] & 31; n > 0; n--) { const l = (c[o] << 8) | c[o + 1]; t.sps.push(c.slice(o + 2, o + 2 + l)); o += 2 + l; }
         for (let n = c[o++]; n > 0; n--) { const l = (c[o] << 8) | c[o + 1]; t.pps.push(c.slice(o + 2, o + 2 + l)); o += 2 + l; }
       }
+      // What the system video decoder needs: the sample entry's type, the
+      // configuration box's body and the size. Undefined for other codecs
+      // and for encrypted tracks (`encv`).
+      const configuration = /^(avc1|avc3)$/.test(t.format) ? t.avcC : /^(hvc1|hev1)$/.test(t.format) ? t.hvcC : null;
+      if (configuration && t.width && t.height) t.video = { codec: t.format, configuration, width: t.width, height: t.height };
     } else if (t.handler === 'soun') {
       const ev = dv(d, entry.body);
       t.channels = ev.getUint16(16); t.sampleRate = ev.getUint32(24) >>> 16;

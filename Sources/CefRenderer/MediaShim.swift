@@ -15,6 +15,12 @@ import CefBase
 ///   packets, sizes, timing)` sends the packets to the browser process,
 ///   which relays them to the media service, and returns a promise of the
 ///   FLAC segments to append.
+/// - `decodeVideo(stream, discontinuity, codec, width, height,
+///   configuration, packets, sizes, timing)` does the same for H.264 or
+///   HEVC and returns a promise of the frames: an ArrayBuffer of their
+///   size and times, then one of `NV12` per frame.
+/// - `video` is whether the app turned video on; `direct`, whether its
+///   frames go straight to the element (presenter.js).
 /// - `release(stream)` forgets a stream.
 /// - `function(name, implementation)` returns a native function named
 ///   `name` that calls `implementation` with its `this` and arguments and
@@ -33,6 +39,12 @@ final class MediaShim: CefRendererExtension {
 
     private var pending: [Int32: Pending] = [:]
     private var nextRequest: Int32 = 0
+    /// What the app turned on: `audio`, `video`.
+    private let kinds: Set<String>
+
+    init(kinds: Set<String>) {
+        self.kinds = kinds
+    }
 
     func contextCreated(_ context: V8Context, in frame: CefRendererFrame) {
         guard let mainWorld = frame.mainWorldContext, mainWorld.isSame(context) else { return }
@@ -63,6 +75,17 @@ final class MediaShim: CefRendererExtension {
                     guard let self, arguments.count >= 9 else { return .success(nil) }
                     return .success(self.decode(arguments, in: context))
                 }
+            case "decodeVideo":
+                return V8Value.function("decodeVideo") { [weak self] _, arguments in
+                    guard let self, arguments.count >= 9 else { return .success(nil) }
+                    return .success(self.decode(arguments, in: context, video: true))
+                }
+            case "audio":
+                return V8Value.bool(kinds.contains("audio"))
+            case "video":
+                return V8Value.bool(kinds.contains("video"))
+            case "direct":
+                return V8Value.bool(kinds.contains("direct"))
             case "release":
                 return V8Value.function("release") { _, arguments in
                     if let stream = arguments.first {
@@ -97,7 +120,10 @@ final class MediaShim: CefRendererExtension {
 
     // MARK: Decoding
 
-    private func decode(_ arguments: [V8Value], in context: V8Context) -> V8Value? {
+    /// Audio: stream, discontinuity, codec, rate, channels, then four
+    /// byte runs. Video: the same with width and height for rate and
+    /// channels.
+    private func decode(_ arguments: [V8Value], in context: V8Context, video: Bool = false) -> V8Value? {
         guard let promise = V8Value.promise() else { return nil }
         nextRequest &+= 1
         let request = nextRequest
@@ -116,7 +142,7 @@ final class MediaShim: CefRendererExtension {
             nonisolated(unsafe) let source = bytes
             buffer.append(bytes: bytes.count) { target in target.copyMemory(from: source.baseAddress!, byteCount: source.count) }
         }
-        if Self.send(buffer, CefMediaMessage.decode, from: context) {
+        if Self.send(buffer, video ? CefMediaMessage.decodeVideo : CefMediaMessage.decode, from: context) {
             pending[request] = Pending(context: context, promise: promise)
         } else {
             promise.reject("The document is closing.")

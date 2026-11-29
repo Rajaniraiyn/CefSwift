@@ -1053,6 +1053,27 @@ renderer                   one native appendBuffer per page append  Chromium's o
   the planes that become FLAC's verbatim subframes; the browser process
   hands the payload's memory to XPC without a copy and the service's
   segments to a shared memory region with one.
+- Video (`.video`, the switch's value `audio,video`) takes the same path
+  with `cefswift.media.decodeVideo`: the service decodes H.264 or HEVC
+  with `VTDecompressionSession` and replies with the frames as
+  `IOSurface`s, which XPC moves without a copy; the browser process copies
+  each into the reply's shared memory once and tells the service it may
+  reuse them (`releaseFrames`). The renderer encodes the frames as VP9
+  with WebCodecs (`video.js`), writes fragmented MP4 itself (`fmp4.js`)
+  and appends it to a native `vp09` `SourceBuffer`; a buffer of video and
+  AAC is one native `vp09,flac` buffer whose FLAC track is the service's,
+  renumbered. [Design notes](design-notes.md#the-re-encoding-route-built)
+  have the costs.
+- By default (`direct` in the switch's value) a `<video>` without
+  native controls skips the VP9 encode (`presenter.js`): its `srcObject`
+  is a `MediaStreamTrackGenerator` the shim writes the decoded frames to,
+  and a clock element the shim makes, never in the document, plays the
+  page's MediaSource (or the shim's, for a file) with the sound and a
+  placeholder VP9 track of 64×64 black key frames at the source's times.
+  The page's element forwards its time, state, methods and media events
+  to the clock element. [Design
+  notes](design-notes.md#the-direct-route-measured) have the costs and
+  what a page can tell.
 
 `PageScripting` is the extension behind bridges, user scripts and
 `evaluateJavaScript`:

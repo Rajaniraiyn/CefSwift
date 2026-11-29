@@ -15,8 +15,8 @@ import CefPasskeys
 ///   domain enabled), `runtime` (`Runtime.enable`), `page` (`Page.enable`),
 ///   `bridge`, `userscript`, `evaluate` (one `evaluateJavaScript` as the
 ///   page loads), `passkeys` (app-answered passkeys), `accessibility`
-///   (offscreen accessibility tree from the start), `systemaudio`
-///   (`services.systemMediaDecoders = .audio`).
+///   (offscreen accessibility tree from the start), `systemaudio` and
+///   `systemvideo` (`services.systemMediaDecoders` `.audio` and `.video`).
 /// - `-wait <seconds>`: how long to show the page (default 12).
 /// - `-capture <path.png>`: where to save a screenshot of the window, taken
 ///   with `screencapture` from outside the page, when the time is up.
@@ -60,7 +60,10 @@ enum CompatApp {
         }
         configuration.preferences["browser.confirm_to_quit"] = false
         if features.contains("systemaudio") {
-            configuration.services.systemMediaDecoders = .audio
+            configuration.services.systemMediaDecoders.insert(.audio)
+        }
+        if features.contains("systemvideo") {
+            configuration.services.systemMediaDecoders.insert(.video)
         }
         for entry in (defaults.string(forKey: "switches") ?? "").split(separator: ",") {
             let parts = entry.split(separator: "=", maxSplits: 1).map(String.init)

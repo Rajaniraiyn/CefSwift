@@ -54,7 +54,10 @@ function replaceAccessor(target, name, getter, setter) {
 }
 const FLAC = 'audio/mp4; codecs="flac"';
 const systemCodec = /^(mp4a\.40\.(2|02|5|05|29|42)|mp4a\.67|alac|ac-3|ec-3)$/i;
+const systemVideoCodec = /^((avc1|avc3)\.[0-9a-f]{6}|(hvc1|hev1)(\.[0-9a-z]+)+)$/i;
 const audioMimeTypes = ['audio/mp4', 'audio/x-m4a', 'audio/aac', 'audio/mp4a-latm'];
+const videoMimeTypes = ['video/mp4', 'video/x-m4v', 'video/quicktime'];
+const audioOn = !!native.audio, videoOn = !!native.video;
 function parseType(type) {
   const match = /^\s*([^;\s]+)\s*(?:;(.*))?$/.exec(String(type));
   if (!match) return null;
@@ -62,13 +65,25 @@ function parseType(type) {
   const codecs = /codecs\s*=\s*"?([^";]*)"?/i.exec(match[2] || '');
   return { mime, codecs: codecs ? codecs[1].split(',').map((c) => c.trim()).filter(Boolean) : [] };
 }
-function isSystemAudioType(type, requireCodecs) {
+function systemType(type, requireCodecs) {
   const parsed = parseType(type);
-  if (!parsed) return false;
-  const isVideo = parsed.mime === 'video/mp4';
-  if (!audioMimeTypes.includes(parsed.mime) && !isVideo) return false;
-  if (parsed.codecs.length === 0) return !requireCodecs && !isVideo;
-  return parsed.codecs.every((codec) => systemCodec.test(codec));
+  if (!parsed) return null;
+  const isVideo = videoMimeTypes.includes(parsed.mime);
+  if (!audioMimeTypes.includes(parsed.mime) && !isVideo) return null;
+  if (parsed.codecs.length === 0) {
+    if (requireCodecs) return null;
+    if (isVideo) return videoOn ? { audio: audioOn, video: true } : null;
+    return audioOn ? { audio: true, video: false } : null;
+  }
+  let audio = 0, video = 0;
+  for (const codec of parsed.codecs) {
+    if (audioOn && systemCodec.test(codec)) audio++;
+    else if (videoOn && isVideo && systemVideoCodec.test(codec)) video++;
+    else return null;
+  }
+  if (audio > 1 && video) return null;
+  if (video > 1) return null;
+  return { audio: audio > 0, video: video > 0 };
 }
 const MP4 = (() => {
   const str = (d, o) => String.fromCharCode(d[o], d[o + 1], d[o + 2], d[o + 3]);
@@ -113,6 +128,8 @@ const MP4 = (() => {
         let o = 6; for (let n = c[5] & 31; n > 0; n--) { const l = (c[o] << 8) | c[o + 1]; t.sps.push(c.slice(o + 2, o + 2 + l)); o += 2 + l; }
         for (let n = c[o++]; n > 0; n--) { const l = (c[o] << 8) | c[o + 1]; t.pps.push(c.slice(o + 2, o + 2 + l)); o += 2 + l; }
       }
+      const configuration = /^(avc1|avc3)$/.test(t.format) ? t.avcC : /^(hvc1|hev1)$/.test(t.format) ? t.hvcC : null;
+      if (configuration && t.width && t.height) t.video = { codec: t.format, configuration, width: t.width, height: t.height };
     } else if (t.handler === 'soun') {
       const ev = dv(d, entry.body);
       t.channels = ev.getUint16(16); t.sampleRate = ev.getUint32(24) >>> 16;
@@ -272,6 +289,93 @@ const MP4 = (() => {
   }
   return { parseInit, progressiveSamples, parseFragments, annexB, boxes };
 })();
+const FMP4 = (() => {
+  const u8 = (n) => [n & 255];
+  const u16 = (n) => [(n >> 8) & 255, n & 255];
+  const u32 = (n) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
+  const u64 = (n) => u32(Math.floor(n / 4294967296)).concat(u32(n >>> 0));
+  const chars = (s) => Array.from(s, (c) => c.charCodeAt(0));
+  const concat = (parts) => {
+    let size = 0; for (const p of parts) size += p.length;
+    const out = new Uint8Array(size); let o = 0;
+    for (const p of parts) { out.set(p, o); o += p.length; }
+    return out;
+  };
+  const box = (type, ...parts) => {
+    const body = concat(parts.map((p) => (p instanceof Uint8Array ? p : Uint8Array.from(p))));
+    return concat([Uint8Array.from(u32(body.length + 8).concat(chars(type))), body]);
+  };
+  const full = (type, version, flags, ...parts) => box(type, [version].concat(u32(flags).slice(1)), ...parts);
+  const matrix = [].concat(u32(0x10000), u32(0), u32(0), u32(0), u32(0x10000), u32(0), u32(0), u32(0), u32(0x40000000));
+  const timescale = 1000000;
+  function vp09(width, height, level) {
+    const vpcC = full('vpcC', 1, 0, [0, level, (8 << 4) | (1 << 1) | 0, 1, 1, 1], u16(0));
+    return box('vp09', [0, 0, 0, 0, 0, 0], u16(1), u16(0), u16(0), u32(0), u32(0), u32(0), u16(width), u16(height),
+      u32(0x480000), u32(0x480000), u32(0), u16(1), new Array(32).fill(0), u16(0x18), u16(0xffff), vpcC);
+  }
+  function videoTrak(width, height, level) {
+    const tkhd = full('tkhd', 0, 3, u32(0), u32(0), u32(1), u32(0), u32(0), u32(0), u32(0), u16(0), u16(0), u16(0), u16(0),
+      matrix, u32(width << 16), u32(height << 16));
+    const mdhd = full('mdhd', 0, 0, u32(0), u32(0), u32(timescale), u32(0), u16(0x55c4), u16(0));
+    const hdlr = full('hdlr', 0, 0, u32(0), chars('vide'), u32(0), u32(0), u32(0), chars('VideoHandler'), [0]);
+    const dinf = box('dinf', full('dref', 0, 0, u32(1), full('url ', 0, 1)));
+    const stbl = box('stbl', full('stsd', 0, 0, u32(1), vp09(width, height, level)), full('stts', 0, 0, u32(0)),
+      full('stsc', 0, 0, u32(0)), full('stsz', 0, 0, u32(0), u32(0)), full('stco', 0, 0, u32(0)));
+    const minf = box('minf', full('vmhd', 0, 1, u16(0), u16(0), u16(0), u16(0)), dinf, stbl);
+    return box('trak', tkhd, box('mdia', mdhd, hdlr, minf));
+  }
+  function initSegment(width, height, level, extra) {
+    const ftyp = box('ftyp', chars('iso6'), u32(0), chars('iso6'), chars('mp41'));
+    const mvhd = full('mvhd', 0, 0, u32(0), u32(0), u32(1000), u32(0), u32(0x10000), u16(0x100), u16(0), u32(0), u32(0),
+      matrix, new Array(24).fill(0), u32(extra ? 3 : 2));
+    const trex = full('trex', 0, 0, u32(1), u32(1), u32(0), u32(0), u32(0));
+    const traks = extra ? [videoTrak(width, height, level), extra.trak] : [videoTrak(width, height, level)];
+    const mvex = box('mvex', ...(extra ? [trex, extra.trex] : [trex]));
+    return concat([ftyp, box('moov', mvhd, ...traks, mvex)]);
+  }
+  function mediaSegment(sequence, chunks) {
+    const n = chunks.length;
+    const entries = [];
+    for (let i = 0; i < n; i++) {
+      const c = chunks[i];
+      const duration = i + 1 < n ? chunks[i + 1].timestamp - c.timestamp : c.duration || 0;
+      entries.push(u32(Math.max(0, duration)), u32(c.data.length), u32(c.key ? 0x02000000 : 0x01010000));
+    }
+    const trunSize = 8 + 4 + 4 + 4 + n * 12;
+    const moofSize = 8 + 16 + 8 + 16 + 20 + trunSize;
+    const tfhd = full('tfhd', 0, 0x020000, u32(1));
+    const tfdt = full('tfdt', 1, 0, u64(Math.max(0, chunks[0].timestamp)));
+    const trun = full('trun', 0, 0x000701, u32(n), u32(moofSize + 8), ...entries);
+    const moof = box('moof', full('mfhd', 0, 0, u32(sequence)), box('traf', tfhd, tfdt, trun));
+    return concat([moof, box('mdat', ...chunks.map((c) => c.data))]);
+  }
+  function retrack(bytes, id) {
+    const out = bytes.slice();
+    const view = new DataView(out.buffer);
+    const walk = (start, end) => {
+      for (const b of MP4.boxes(out, start, end)) {
+        if (b.truncated) return;
+        if (b.type === 'moov' || b.type === 'trak' || b.type === 'mvex' || b.type === 'moof' || b.type === 'traf') walk(b.body, b.end);
+        else if (b.type === 'tkhd') view.setUint32(b.body + (out[b.body] === 1 ? 20 : 12), id);
+        else if (b.type === 'trex' || b.type === 'tfhd') view.setUint32(b.body + 4, id);
+      }
+    };
+    walk(0, out.length);
+    return out;
+  }
+  function trackOf(init) {
+    const moov = [...MP4.boxes(init, 0, init.length)].find((b) => b.type === 'moov');
+    if (!moov) return null;
+    let trak = null, trex = null;
+    for (const b of MP4.boxes(init, moov.body, moov.end)) {
+      if (b.type === 'trak') trak = init.slice(b.start, b.end);
+      if (b.type === 'mvex') for (const e of MP4.boxes(init, b.body, b.end)) if (e.type === 'trex') trex = init.slice(e.start, e.end);
+    }
+    return trak && trex ? { trak, trex } : null;
+  }
+  const isInit = (segment) => segment.length >= 8 && String.fromCharCode(...segment.subarray(4, 8)) === 'ftyp';
+  return { initSegment, mediaSegment, retrack, trackOf, isInit, concat };
+})();
 function parseADTS(bytes) {
   const packets = []; let o = 0, config = null, rate = 0, channels = 0;
   const rates = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
@@ -296,7 +400,12 @@ let nextStream = 0;
 class SystemAudioStream {
   constructor(decoder) { this.id = ++nextStream; this.decoder = decoder; this.discontinuity = true; }
   async decode(packets) {
-    if (!packets.length) return new Uint8Array(0);
+    const segments = await this.segments(packets);
+    if (segments.length === 1) return segments[0];
+    return FMP4.concat(segments);
+  }
+  async segments(packets) {
+    if (!packets.length) return [];
     let size = 0; for (const p of packets) size += p.data.length;
     const joined = new Uint8Array(size);
     const sizes = new Uint32Array(packets.length), timing = new Float64Array(packets.length * 2);
@@ -307,37 +416,441 @@ class SystemAudioStream {
     const config = configuration.byteOffset === 0 && configuration.byteLength === configuration.buffer.byteLength
       ? configuration.buffer : configuration.slice().buffer;
     const segments = await native.decode(this.id, discontinuity, codec, rate, channels, config, joined.buffer, sizes.buffer, timing.buffer);
-    if (segments.length === 1) return new Uint8Array(segments[0]);
-    let total = 0; for (const s of segments) total += s.byteLength;
-    const out = new Uint8Array(total); let at = 0;
-    for (const s of segments) { out.set(new Uint8Array(s), at); at += s.byteLength; }
-    return out;
+    return Array.from(segments, (s) => new Uint8Array(s));
   }
   restart() { this.discontinuity = true; }
   release() { native.release(this.id); }
+}
+let webCodecs = null;
+function nativeWebCodecs() {
+  if (!webCodecs && typeof VideoEncoder === 'function' && typeof VideoFrame === 'function') {
+    webCodecs = { Encoder: VideoEncoder, Frame: VideoFrame };
+  }
+  return webCodecs;
+}
+const VP9_TYPE = 'video/mp4; codecs="vp09.00.51.08"';
+const vp9Level = (width, height) => (width * height <= 1280 * 720 ? 31 : width * height <= 2048 * 1088 ? 41 : width * height <= 4096 * 2176 ? 51 : 61);
+const vp9Bitrate = (width, height, rate) => Math.min(40e6, Math.max(1.5e6, width * height * Math.min(rate, 60) * 0.1));
+const frameBudget = 24 << 20;
+function nv12Frame(f, width, height) {
+  const init = {
+    format: 'NV12', codedWidth: width, codedHeight: height,
+    timestamp: Math.round(f.start * 1e6), duration: Math.round(f.duration * 1e6),
+    colorSpace: { primaries: 'bt709', transfer: 'bt709', matrix: 'bt709', fullRange: false },
+  };
+  const { Frame } = nativeWebCodecs();
+  try { return new Frame(f.data, { ...init, transfer: [f.data] }); } catch (e) { return new Frame(f.data, init); }
+}
+function release(buffer) {
+  try { if (!buffer.detached) buffer.transfer(0); } catch (e) {}
+}
+class SystemVideoStream {
+  constructor(video) {
+    this.id = ++nextStream;
+    this.video = video;
+    this.restarting = true;
+    this.encoder = null; this.encoded = []; this.failure = null;
+    this.size = null; this.sequence = 0; this.initChanged = false; this.queue = Promise.resolve();
+  }
+  restart() { this.restarting = true; }
+  release() { native.release(this.id); if (this.encoder && this.encoder.state !== 'closed') this.encoder.close(); }
+  transcode(samples, cancelled = () => false) {
+    const run = this.queue.then(() => this.run(samples, cancelled));
+    this.queue = run.catch(() => {});
+    return run;
+  }
+  initSegment(extra = null) {
+    const { width, height } = this.size;
+    return FMP4.initSegment(width, height, vp9Level(width, height), extra);
+  }
+  async run(samples, cancelled) {
+    if (this.restarting) { this.restarting = false; this.discontinuity = true; this.needsKey = true; this.last = -Infinity; }
+    if (!samples.length) return { initChanged: false, fragment: null };
+    const durations = samples.map((s) => s.dur).filter((d) => d > 0).sort((a, b) => a - b);
+    this.rate = durations.length ? Math.min(240, 1 / durations[durations.length >> 1]) : 30;
+    const perRequest = Math.max(1, Math.min(60, Math.floor(frameBudget / (this.video.width * this.video.height * 1.5))));
+    const batches = [];
+    for (let i = 0; i < samples.length; i += perRequest) batches.push(samples.slice(i, i + perRequest));
+    const later = new Array(batches.length + 1).fill(Infinity);
+    for (let i = batches.length - 1; i >= 0; i--) {
+      later[i] = Math.min(later[i + 1], ...batches[i].map((s) => s.pts));
+    }
+    let waiting = [];
+    let decoding = this.decode(batches[0]);
+    for (let i = 0; i < batches.length; i++) {
+      const decoded = await decoding;
+      if (i + 1 < batches.length) decoding = this.decode(batches[i + 1]);
+      if (cancelled()) { await decoding.catch(() => {}); break; }
+      waiting = waiting.concat(decoded.frames).sort((a, b) => a.start - b.start);
+      const cut = later[i + 1] - 1e-6;
+      const ready = waiting.filter((f) => f.start < cut);
+      waiting = waiting.filter((f) => f.start >= cut);
+      await this.encode({ width: decoded.width, height: decoded.height, frames: ready });
+    }
+    if (this.encoder && this.encoder.state === 'configured') await this.encoder.flush();
+    if (this.failure) throw this.failure;
+    const chunks = this.encoded; this.encoded = [];
+    const initChanged = this.initChanged; this.initChanged = false;
+    if (cancelled() || !chunks.length) return { initChanged, fragment: null };
+    return { initChanged, fragment: FMP4.mediaSegment(++this.sequence, chunks) };
+  }
+  async decode(batch) {
+    let size = 0; for (const s of batch) size += s.data.length;
+    const joined = new Uint8Array(size);
+    const sizes = new Uint32Array(batch.length), timing = new Float64Array(batch.length * 3);
+    let o = 0;
+    batch.forEach((s, i) => {
+      joined.set(s.data, o); o += s.data.length; sizes[i] = s.data.length;
+      timing[3 * i] = s.pts; timing[3 * i + 1] = s.dur; timing[3 * i + 2] = s.key ? 1 : 0;
+    });
+    const { codec, configuration, width, height } = this.video;
+    const discontinuity = this.discontinuity; this.discontinuity = false;
+    const config = configuration.byteOffset === 0 && configuration.byteLength === configuration.buffer.byteLength
+      ? configuration.buffer : configuration.slice().buffer;
+    const reply = await native.decodeVideo(this.id, discontinuity, codec, width, height, config, joined.buffer, sizes.buffer, timing.buffer);
+    if (!reply.length) return { width, height, frames: [] };
+    const header = new Float64Array(reply[0]);
+    const frames = [];
+    for (let i = 0; 2 + 3 * i + 2 < header.length; i++) {
+      frames.push({ start: header[2 + 3 * i], duration: header[3 + 3 * i], key: header[4 + 3 * i] !== 0, data: reply[1 + i] });
+    }
+    return { width: header[0], height: header[1], frames };
+  }
+  configure(width, height) {
+    if (this.size && this.size.width === width && this.size.height === height && this.encoder.state === 'configured') return;
+    this.failure = null;
+    if (!this.encoder || this.encoder.state === 'closed') {
+      this.encoder = new (nativeWebCodecs().Encoder)({
+        output: (chunk) => {
+          const data = new Uint8Array(chunk.byteLength); chunk.copyTo(data);
+          this.encoded.push({ timestamp: chunk.timestamp, duration: chunk.duration || 0, key: chunk.type === 'key', data });
+        },
+        error: (error) => { this.failure = error; if (this.wake) this.wake(); },
+      });
+      this.encoder.addEventListener('dequeue', () => { if (this.wake) this.wake(); });
+    }
+    this.encoder.configure({
+      codec: `vp09.00.${vp9Level(width, height)}.08`, width, height, framerate: this.rate,
+      bitrate: vp9Bitrate(width, height, this.rate), bitrateMode: 'variable', latencyMode: 'realtime',
+    });
+    this.size = { width, height }; this.initChanged = true; this.needsKey = true;
+  }
+  async encode({ width, height, frames }) {
+    if (!frames.length) return;
+    this.configure(width, height);
+    for (const f of frames) {
+      if (this.failure) throw this.failure;
+      if (f.start <= this.last || f.start < 0) { release(f.data); continue; }
+      this.last = f.start;
+      const frame = nv12Frame(f, width, height);
+      release(f.data);
+      this.encoder.encode(frame, { keyFrame: f.key || this.needsKey });
+      frame.close();
+      this.needsKey = false;
+      while (this.encoder.encodeQueueSize > 4 && !this.failure) {
+        await new Promise((resolve) => { this.wake = resolve; });
+        this.wake = null;
+      }
+    }
+  }
+}
+const generatorClass = () => (typeof MediaStreamTrackGenerator === 'function' ? MediaStreamTrackGenerator : null);
+const createElement = Document.prototype.createElement;
+const getVideoTracks = MediaStream.prototype.getVideoTracks;
+const NativeMediaStream = MediaStream;
+const srcObject = getOwn(HTMLMediaElement.prototype, 'srcObject');
+const nativeMuted = getOwn(HTMLMediaElement.prototype, 'muted');
+const requestFrame = window.requestAnimationFrame.bind(window);
+const routes = new WeakMap(); // the page's element -> Route
+const routeOfSource = new WeakMap(); // the page's MediaSource -> Route
+const mediaSourceURLs = new Map(); // object URL -> the page's MediaSource
+const mediaEvents = ['abort', 'canplay', 'canplaythrough', 'durationchange', 'emptied', 'ended', 'error', 'loadeddata',
+  'loadedmetadata', 'loadstart', 'pause', 'play', 'playing', 'progress', 'ratechange', 'seeked', 'seeking', 'stalled',
+  'suspend', 'timeupdate', 'volumechange', 'waiting'];
+const presentationLead = 0.06;
+const requestVideoFrame = HTMLVideoElement.prototype.requestVideoFrameCallback;
+const decodeAhead = 0.5;
+const directOn = !!native.direct;
+const canRouteDirectly = (element) => directOn && videoOn && element instanceof HTMLVideoElement && !element.hasAttribute('controls')
+  && !!generatorClass() && !!nativeWebCodecs();
+replaceMethod(URL, 'createObjectURL', function createObjectURL(object) {
+  const url = apply(original.createObjectURL, this, [object]);
+  if (object instanceof MediaSource) mediaSourceURLs.set(url, object);
+  return url;
+});
+let placeholderFrame = null;
+function placeholderKey() {
+  if (placeholderFrame) return placeholderFrame;
+  placeholderFrame = new Promise((resolve, reject) => {
+    const { Encoder, Frame } = nativeWebCodecs();
+    let bytes = null;
+    const encoder = new Encoder({ output: (chunk) => { bytes = new Uint8Array(chunk.byteLength); chunk.copyTo(bytes); }, error: reject });
+    encoder.configure({ codec: 'vp09.00.10.08', width: 64, height: 64, bitrate: 1e5, latencyMode: 'realtime' });
+    const data = new Uint8Array(64 * 64 * 1.5); data.fill(16, 0, 64 * 64); data.fill(128, 64 * 64);
+    const frame = new Frame(data, { format: 'NV12', codedWidth: 64, codedHeight: 64, timestamp: 0 });
+    encoder.encode(frame, { keyFrame: true }); frame.close();
+    encoder.flush().then(() => { encoder.close(); bytes ? resolve(bytes) : reject(new Error('no placeholder')); }, reject);
+  });
+  return placeholderFrame;
+}
+const PLACEHOLDER_TYPE = 'video/mp4; codecs="vp09.00.10.08"';
+const placeholderInit = (extra = null) => FMP4.initSegment(64, 64, 10, extra);
+async function placeholderSegment(samples) {
+  const key = await placeholderKey();
+  const times = samples.map((s) => ({ start: s.pts, dur: s.dur })).sort((a, b) => a.start - b.start);
+  return FMP4.mediaSegment(0, times.map((t) => ({ timestamp: Math.round(t.start * 1e6), duration: Math.round(t.dur * 1e6), key: true, data: key })));
+}
+class DirectVideoLane {
+  constructor(video, read) {
+    this.stream = new SystemVideoStream(video);
+    this.read = read;
+    this.samples = []; // decode order
+    this.next = 0; this.frames = []; this.shown = null; this.busy = false; this.generation = 0;
+    this.stats = { requests: 0, decoded: 0, written: 0, seeks: 0, dropped: 0, full: 0 };
+  }
+  add(samples) {
+    if (!samples.length) return;
+    let lo = Infinity, hi = -Infinity;
+    for (const s of samples) { lo = Math.min(lo, s.pts); hi = Math.max(hi, s.pts); }
+    const kept = this.samples.filter((s) => s.pts < lo || s.pts > hi);
+    const merged = kept.concat(samples).sort((a, b) => a.dts - b.dts);
+    const at = this.samples[this.next];
+    this.samples = merged;
+    this.next = at ? Math.max(0, merged.indexOf(at)) : merged.indexOf(samples[0]);
+    if (this.next < 0) this.next = 0;
+  }
+  remove(start, end) {
+    const at = this.samples[this.next];
+    this.samples = this.samples.filter((s) => s.pts < start || s.pts >= end);
+    const index = at ? this.samples.indexOf(at) : -1;
+    this.next = index >= 0 ? index : this.startAt(this.lastTime || 0);
+  }
+  startAt(time) {
+    let best = 0;
+    for (let i = 0; i < this.samples.length; i++) if (this.samples[i].key && this.samples[i].pts <= time + 1e-6) best = i;
+    return best;
+  }
+  seek(time) {
+    this.stats.seeks++;
+    this.generation++;
+    for (const f of this.frames) release(f.data);
+    this.frames = []; this.shown = null; this.busy = false;
+    this.next = this.startAt(time);
+    this.stream.restart();
+    this.stream.restarting = false; this.stream.discontinuity = true;
+  }
+  fill(time) {
+    if (this.busy || this.next >= this.samples.length) return;
+    const last = this.frames.length ? this.frames[this.frames.length - 1].start : -Infinity;
+    if (last >= time + decodeAhead) return;
+    if (this.samples[this.next].pts < time - 1 && !this.frames.length) this.seek(time);
+    const perRequest = Math.max(1, Math.min(30, Math.floor(frameBudget / (this.stream.video.width * this.stream.video.height * 1.5))));
+    const batch = this.samples.slice(this.next, this.next + perRequest);
+    this.next += batch.length;
+    this.busy = true; this.stats.requests++;
+    const generation = this.generation;
+    this.read(batch).then((samples) => this.stream.decode(samples)).then((decoded) => {
+      if (generation !== this.generation) { decoded.frames.forEach((f) => release(f.data)); return; }
+      this.size = { width: decoded.width, height: decoded.height }; this.stats.decoded += decoded.frames.length;
+      this.frames = this.frames.concat(decoded.frames).sort((a, b) => a.start - b.start);
+    }, () => {}).finally(() => { if (generation === this.generation) this.busy = false; });
+  }
+  present(time, writer) {
+    this.lastTime = time;
+    this.fill(time);
+    let i = -1;
+    while (i + 1 < this.frames.length && this.frames[i + 1].start <= time) i++;
+    if (i < 0) return;
+    const f = this.frames[i];
+    for (let k = 0; k < i; k++) release(this.frames[k].data);
+    this.stats.dropped += i;
+    this.frames = this.frames.slice(i + 1);
+    if (!this.size || writer.desiredSize <= 0) { this.stats.full++; release(f.data); return; }
+    const frame = nv12Frame(f, this.size.width, this.size.height);
+    release(f.data);
+    writer.write(frame).catch(() => {}); this.stats.written++;
+    this.shown = f;
+  }
+  release() { for (const f of this.frames) release(f.data); this.frames = []; this.stream.release(); }
+}
+let forwarding = false;
+class Route {
+  constructor(visible) {
+    this.visible = visible;
+    const clock = this.clock = apply(createElement, document, ['video']);
+    for (const name of ['volume', 'playbackRate', 'defaultPlaybackRate', 'loop', 'preservesPitch', 'crossOrigin', 'preload']) {
+      try { clock[name] = visible[name]; } catch (e) {}
+    }
+    apply(nativeMuted.set, clock, [apply(nativeMuted.get, visible, [])]);
+    clock.autoplay = visible.autoplay;
+    this.lanes = [];
+    const Generator = generatorClass();
+    this.generator = new Generator({ kind: 'video' });
+    this.writer = this.generator.writable.getWriter();
+    apply(nativeMuted.set, visible, [true]);
+    apply(srcObject.set, visible, [new NativeMediaStream([this.generator])]);
+    apply(original.play, visible, []).catch(() => {});
+    routes.set(visible, this);
+    for (const type of mediaEvents) {
+      clock.addEventListener(type, () => {
+        forwarding = true;
+        try { visible.dispatchEvent(new Event(type)); } finally { forwarding = false; }
+      });
+    }
+    clock.addEventListener('seeking', () => { for (const lane of this.lanes) lane.seek(clock.currentTime); });
+    listenForErrors(visible);
+    this.lead = presentationLead;
+    const calibrate = (now, meta) => {
+      if (this.closed) return;
+      if (!clock.paused && !clock.seeking && clock.readyState >= 3) {
+        const rate = clock.playbackRate || 1;
+        const clockAt = clock.currentTime + (meta.expectedDisplayTime - performance.now()) / 1000 * rate;
+        const error = (meta.mediaTime - clockAt) / rate;
+        if (Math.abs(error) < 0.5) this.lead = Math.min(0.25, Math.max(0, this.lead - error * 0.05));
+      }
+      apply(requestVideoFrame, visible, [calibrate]);
+    };
+    if (requestVideoFrame) apply(requestVideoFrame, visible, [calibrate]);
+    const tick = () => {
+      if (this.closed) return;
+      const time = clock.currentTime + (clock.paused ? 0 : this.lead * clock.playbackRate);
+      for (const lane of this.lanes) lane.present(time, this.writer);
+      requestFrame(tick);
+    };
+    requestFrame(tick);
+  }
+  captureNative() {
+    if (this.captured) return;
+    this.captured = true;
+    const tracks = apply(getVideoTracks, this.clock.captureStream(), []);
+    apply(srcObject.set, this.visible, [new NativeMediaStream(tracks)]);
+  }
+  close() {
+    if (this.closed) return;
+    this.closed = true;
+    for (const lane of this.lanes) lane.release();
+    this.clock.pause(); this.clock.removeAttribute('src'); this.clock.load();
+    try { this.writer.close(); } catch (e) {}
+    routes.delete(this.visible);
+    apply(srcObject.set, this.visible, [null]);
+  }
+}
+function quiet(event) {
+  if (!forwarding && routes.has(event.target)) event.stopImmediatePropagation();
+}
+for (const type of mediaEvents) addEventListener(type, quiet, true);
+const forwarded = ['currentTime', 'duration', 'paused', 'ended', 'seeking', 'buffered', 'seekable', 'played', 'readyState',
+  'networkState', 'playbackRate', 'defaultPlaybackRate', 'volume', 'muted', 'loop', 'error', 'preservesPitch'];
+for (const name of forwarded) {
+  const descriptor = getOwn(HTMLMediaElement.prototype, name);
+  if (!descriptor || !descriptor.get) continue;
+  const get = descriptor.get, set = descriptor.set;
+  replaceAccessor(HTMLMediaElement.prototype, name, function () {
+    const route = routes.get(this);
+    return apply(get, route ? route.clock : this, []);
+  }, set && function (value) {
+    const route = routes.get(this);
+    return apply(set, route ? route.clock : this, [value]);
+  });
+}
+replaceAccessor(HTMLMediaElement.prototype, 'srcObject', function () {
+  return routes.has(this) ? null : apply(srcObject.get, this, []);
+}, function (value) {
+  const route = routes.get(this);
+  if (route) { route.close(); takenOver.delete(this); }
+  return apply(srcObject.set, this, [value]);
+});
+const nativePause = HTMLMediaElement.prototype.pause;
+replaceMethod(HTMLMediaElement.prototype, 'pause', function pause() {
+  const route = routes.get(this);
+  return apply(nativePause, route ? route.clock : this, []);
+});
+const nativeLoad = HTMLMediaElement.prototype.load;
+replaceMethod(HTMLMediaElement.prototype, 'load', function load() {
+  const route = routes.get(this);
+  if (route) { route.close(); takenOver.delete(this); }
+  return apply(nativeLoad, this, []);
+});
+if (typeof HTMLMediaElement.prototype.fastSeek === 'function') {
+  const nativeFastSeek = HTMLMediaElement.prototype.fastSeek;
+  replaceMethod(HTMLMediaElement.prototype, 'fastSeek', function fastSeek(time) {
+    const route = routes.get(this);
+    return apply(nativeFastSeek, route ? route.clock : this, [time]);
+  });
+}
+let askedNativeVideo = false;
+const nativeVideoCodec = /^(vp8|vp9|vp09|av01)/i;
+function noteQuery(type) {
+  const parsed = parseType(type);
+  if (parsed && parsed.mime.startsWith('video/') && parsed.codecs.some((c) => nativeVideoCodec.test(c))) askedNativeVideo = true;
+}
+function routeMediaSource(element, url) {
+  const source = mediaSourceURLs.get(url);
+  if (!source || askedNativeVideo || !canRouteDirectly(element)) return false;
+  const route = new Route(element);
+  routeOfSource.set(source, route);
+  takenOver.set(element, url);
+  apply(original.src.set, route.clock, [url]);
+  return true;
+}
+for (const Context of [typeof AudioContext === 'function' ? AudioContext : null, typeof BaseAudioContext === 'function' ? BaseAudioContext : null]) {
+  const descriptor = Context && getOwn(Context.prototype, 'createMediaElementSource');
+  if (!descriptor || typeof descriptor.value !== 'function') continue;
+  const nativeSource = descriptor.value;
+  replaceMethod(Context.prototype, 'createMediaElementSource', function createMediaElementSource(element) {
+    const route = element && routes.get(element);
+    return apply(nativeSource, this, [route ? route.clock : element]);
+  });
 }
 const systemBuffers = new WeakMap(); // native SourceBuffer -> state
 const buffersOf = new WeakMap(); // MediaSource -> Set of native SourceBuffers in system mode
 const busy = (operation) => new DOMException(
   `Failed to execute '${operation}' on 'SourceBuffer': This SourceBuffer is still processing an 'appendBuffer' or 'remove' operation.`,
   'InvalidStateError');
-function systemState(source, type) {
-  return { source, type, pending: false, generation: 0, bytes: new Uint8Array(0), init: null, track: null, stream: null, fragments: { next: {} } };
+function nativeType(kinds, direct) {
+  const vp9 = direct ? 'vp09.00.10.08' : 'vp09.00.51.08';
+  if (kinds.video && kinds.audio) return `video/mp4; codecs="${vp9},flac"`;
+  return kinds.video ? `video/mp4; codecs="${vp9}"` : FLAC;
 }
+const canTakeOver = (kinds) => !!kinds && (!kinds.video || !!nativeWebCodecs());
+function systemState(source, type, kinds, route = null, buffer = null) {
+  return {
+    source, type, kinds, route, buffer, lane: null, pending: false, generation: 0, bytes: new Uint8Array(0), init: null, fragments: { next: {} },
+    audioTrack: null, audio: null, videoTrack: null, video: null,
+    audioInit: null, muxDirty: false,
+  };
+}
+const sameConfiguration = (a, b) => !!a && !!b && a.codec === b.codec && String(a.configuration) === String(b.configuration);
 async function demuxAndDecode(state) {
   const top = [...MP4.boxes(state.bytes, 0, state.bytes.length)];
   const moov = top.find((b) => b.type === 'moov' && !b.truncated);
   if (moov) {
     const init = MP4.parseInit(state.bytes.subarray(moov.start, moov.end));
-    const track = init && init.tracks.find((t) => t.handler === 'soun' && t.decoder);
-    if (!track) throw new Error('no audio track the system decodes');
-    const same = state.track && state.track.format === track.format
-      && String(state.track.decoder.configuration) === String(track.decoder.configuration);
-    if (!same) {
-      if (state.stream) state.stream.release();
-      state.stream = new SystemAudioStream(track.decoder);
+    const audioTrack = init && state.kinds.audio ? init.tracks.find((t) => t.handler === 'soun' && t.decoder) : null;
+    const videoTrack = init && state.kinds.video ? init.tracks.find((t) => t.handler === 'vide' && t.video) : null;
+    if (state.kinds.audio && !audioTrack && !state.kinds.video) throw new Error('no audio track the system decodes');
+    if (state.kinds.video && !videoTrack) throw new Error('no video track the system decodes');
+    if (audioTrack) {
+      const same = state.audioTrack && state.audioTrack.format === audioTrack.format
+        && String(state.audioTrack.decoder.configuration) === String(audioTrack.decoder.configuration);
+      if (!same) {
+        if (state.audio) state.audio.release();
+        state.audio = new SystemAudioStream(audioTrack.decoder);
+      }
     }
-    state.track = track; state.init = init; state.fragments = { next: {} };
+    if (videoTrack && !sameConfiguration(state.videoTrack && state.videoTrack.video, videoTrack.video)) {
+      if (state.video) state.video.release();
+      if (state.lane) { state.route.lanes = state.route.lanes.filter((l) => l !== state.lane); state.lane.release(); }
+      if (state.route) {
+        state.lane = new DirectVideoLane(videoTrack.video, async (samples) => samples);
+        state.route.lanes.push(state.lane);
+        state.video = null; state.directInit = true;
+      } else {
+        state.video = new SystemVideoStream(videoTrack.video);
+      }
+    }
+    state.audioTrack = audioTrack; state.videoTrack = videoTrack;
+    state.init = init; state.fragments = { next: {} };
     state.bytes = state.bytes.slice(moov.end);
   }
   if (!state.init) {
@@ -345,10 +858,50 @@ async function demuxAndDecode(state) {
     return new Uint8Array(0);
   }
   const { samples, consumed } = MP4.parseFragments(state.bytes, state.init, state.fragments);
-  const packets = samples.filter((s) => s.track === state.track.id).map((s) => ({ pts: s.pts, dur: s.dur, data: s.data }));
-  const out = packets.length ? await state.stream.decode(packets) : new Uint8Array(0);
+  const audioPackets = state.audioTrack
+    ? samples.filter((s) => s.track === state.audioTrack.id).map((s) => ({ pts: s.pts, dur: s.dur, data: s.data })) : [];
+  const videoSamples = state.videoTrack ? samples.filter((s) => s.track === state.videoTrack.id) : [];
+  const generation = state.generation;
+  const [audio, video] = await Promise.all([
+    audioPackets.length ? state.audio.segments(audioPackets) : [],
+    !videoSamples.length ? null : state.lane ? direct(state, videoSamples) : state.video.transcode(videoSamples, () => generation !== state.generation),
+  ]);
+  if (generation !== state.generation) return new Uint8Array(0);
   state.bytes = state.bytes.slice(consumed);
-  return out;
+  if (!state.videoTrack) return FMP4.concat(audio);
+  const out = [];
+  if (!state.audioTrack) {
+    if (video && video.initChanged) out.push(videoInit(state));
+    if (video && video.fragment) out.push(video.fragment);
+    return FMP4.concat(out);
+  }
+  const media = [];
+  for (const segment of audio) {
+    if (FMP4.isInit(segment)) { state.audioInit = FMP4.trackOf(FMP4.retrack(segment, 2)); state.muxDirty = true; }
+    else media.push(FMP4.retrack(segment, 2));
+  }
+  if (video && video.initChanged) state.muxDirty = true;
+  if (state.muxDirty && (state.lane || state.video.size) && state.audioInit) {
+    out.push(videoInit(state, state.audioInit)); state.muxDirty = false;
+  }
+  if (video && video.fragment) out.push(video.fragment);
+  return FMP4.concat(out.concat(media));
+}
+const videoInit = (state, extra = null) => (state.lane ? placeholderInit(extra) : state.video.initSegment(extra));
+async function direct(state, samples) {
+  const offset = state.buffer ? state.buffer.timestampOffset : 0;
+  state.lane.add(samples.map((s) => ({ pts: s.pts + offset, dts: s.dts + offset, dur: s.dur, key: s.key, data: s.data.slice() })));
+  const initChanged = !!state.directInit; state.directInit = false;
+  return { initChanged, fragment: await placeholderSegment(samples) };
+}
+function restartStreams(state) {
+  if (state.audio) state.audio.restart();
+  if (state.video) state.video.restart();
+}
+function releaseStreams(state) {
+  if (state.audio) state.audio.release();
+  if (state.video) state.video.release();
+  if (state.lane) { state.route.lanes = state.route.lanes.filter((l) => l !== state.lane); state.lane.release(); state.lane = null; }
 }
 replaceMethod(SourceBuffer.prototype, 'appendBuffer', function appendBuffer(data) {
   const state = systemBuffers.get(this);
@@ -382,7 +935,9 @@ replaceAccessor(SourceBuffer.prototype, 'updating', function () {
 replaceMethod(SourceBuffer.prototype, 'remove', function remove(start, end) {
   const state = systemBuffers.get(this);
   if (state && state.pending) throw busy('remove');
-  return apply(original.remove, this, [start, end]);
+  const result = apply(original.remove, this, [start, end]);
+  if (state && state.lane) state.lane.remove(start, end);
+  return result;
 });
 replaceMethod(SourceBuffer.prototype, 'abort', function abort() {
   const state = systemBuffers.get(this);
@@ -390,7 +945,7 @@ replaceMethod(SourceBuffer.prototype, 'abort', function abort() {
     const wasPending = state.pending;
     state.generation++; state.pending = false;
     state.bytes = new Uint8Array(0); state.fragments = { next: {} };
-    if (state.stream) state.stream.restart();
+    restartStreams(state);
     if (wasPending) {
       this.dispatchEvent(new Event('abort'));
       this.dispatchEvent(new Event('updateend'));
@@ -401,14 +956,17 @@ replaceMethod(SourceBuffer.prototype, 'abort', function abort() {
 replaceMethod(SourceBuffer.prototype, 'changeType', function changeType(type) {
   const state = systemBuffers.get(this);
   if (state && state.pending) throw busy('changeType');
-  if (isSystemAudioType(type, true)) {
-    apply(original.changeType, this, [FLAC]);
-    if (!state) systemBuffers.set(this, systemState(null, type));
-    else { state.init = null; state.type = type; }
+  const kinds = systemType(type, true);
+  if (canTakeOver(kinds)) {
+    const route = state && state.source ? routeOfSource.get(state.source) || null : null;
+    const direct = !!route && kinds.video;
+    apply(original.changeType, this, [nativeType(kinds, direct)]);
+    if (state) releaseStreams(state);
+    systemBuffers.set(this, systemState(state ? state.source : null, type, kinds, direct ? route : null, this));
     return;
   }
   apply(original.changeType, this, [type]);
-  if (state) { if (state.stream) state.stream.release(); systemBuffers.delete(this); }
+  if (state) { releaseStreams(state); systemBuffers.delete(this); }
 });
 for (const name of ['timestampOffset', 'appendWindowStart', 'mode']) {
   const descriptor = getOwn(SourceBuffer.prototype, name);
@@ -423,12 +981,21 @@ for (const name of ['timestampOffset', 'appendWindowStart', 'mode']) {
   });
 }
 replaceMethod(MediaSource, 'isTypeSupported', function isTypeSupported(type) {
-  return isSystemAudioType(type, true) || apply(original.isTypeSupported, this, [type]);
+  noteQuery(type);
+  return canTakeOver(systemType(type, true)) || apply(original.isTypeSupported, this, [type]);
 });
 replaceMethod(MediaSource.prototype, 'addSourceBuffer', function addSourceBuffer(type) {
-  if (!isSystemAudioType(type, true)) return apply(original.addSourceBuffer, this, [type]);
-  const buffer = apply(original.addSourceBuffer, this, [FLAC]);
-  systemBuffers.set(buffer, systemState(this, type));
+  const kinds = systemType(type, true);
+  const route = routeOfSource.get(this) || null;
+  if (!canTakeOver(kinds)) {
+    const buffer = apply(original.addSourceBuffer, this, [type]);
+    const parsed = parseType(type);
+    if (route && parsed && parsed.mime.startsWith('video/')) route.captureNative();
+    return buffer;
+  }
+  const direct = !!route && kinds.video;
+  const buffer = apply(original.addSourceBuffer, this, [nativeType(kinds, direct)]);
+  systemBuffers.set(buffer, systemState(this, type, kinds, direct ? route : null, buffer));
   if (!buffersOf.has(this)) buffersOf.set(this, new Set());
   buffersOf.get(this).add(buffer);
   return buffer;
@@ -444,17 +1011,26 @@ replaceMethod(MediaSource.prototype, 'endOfStream', function endOfStream(...args
 });
 replaceMethod(HTMLMediaElement.prototype, 'canPlayType', function canPlayType(type) {
   const answer = apply(original.canPlayType, this, [type]);
-  if (answer === '' && isSystemAudioType(type, false)) return parseType(type).codecs.length ? 'probably' : 'maybe';
+  if (answer === '' && canTakeOver(systemType(type, false))) return parseType(type).codecs.length ? 'probably' : 'maybe';
   return answer;
 });
 if (original.decodingInfo) {
   replaceMethod(MediaCapabilities.prototype, 'decodingInfo', function decodingInfo(configuration) {
-    const audio = configuration && configuration.audio;
-    if (!audio || !isSystemAudioType(audio.contentType, true) || configuration.keySystemConfiguration) {
+    const audio = configuration && configuration.audio, video = configuration && configuration.video;
+    if (video) noteQuery(video.contentType);
+    const audioKinds = audio && systemType(audio.contentType, true);
+    const videoKinds = video && systemType(video.contentType, true);
+    const audioSystem = !!audioKinds && !audioKinds.video && canTakeOver(audioKinds);
+    const videoSystem = !!videoKinds && videoKinds.video && !videoKinds.audio && canTakeOver(videoKinds);
+    if ((!audioSystem && !videoSystem) || configuration.keySystemConfiguration) {
       return apply(original.decodingInfo, this, [configuration]);
     }
-    const rest = { ...configuration, audio: { ...audio, contentType: FLAC } };
-    return apply(original.decodingInfo, this, [rest]).then((info) => ({ ...info, configuration }));
+    const rest = { ...configuration };
+    if (audioSystem) rest.audio = { ...audio, contentType: FLAC };
+    if (videoSystem) rest.video = { ...video, contentType: VP9_TYPE };
+    return apply(original.decodingInfo, this, [rest]).then((info) => ({
+      ...info, powerEfficient: videoSystem ? false : info.powerEfficient, configuration,
+    }));
   });
 }
 const takenOver = new WeakMap(); // element -> the page's URL
@@ -463,15 +1039,18 @@ replaceAccessor(HTMLMediaElement.prototype, 'src', function () {
   const url = takenOver.get(this);
   return url !== undefined ? url : apply(original.src.get, this, []);
 }, function (value) {
+  const route = routes.get(this);
+  if (route) route.close();
   takenOver.delete(this); takeovers.delete(this);
   listenForErrors(this);
+  if (routeMediaSource(this, String(value))) return;
   return apply(original.src.set, this, [value]);
 });
 replaceAccessor(HTMLMediaElement.prototype, 'currentSrc', function () {
   const url = takenOver.get(this);
   return url !== undefined ? url : apply(original.currentSrc.get, this, []);
 });
-const audioExtension = /\.(m4a|m4b|mp4|aac)(\?|#|$)/i;
+const mediaExtension = videoOn ? /\.(m4a|m4b|mp4|aac|m4v|mov)(\?|#|$)/i : /\.(m4a|m4b|mp4|aac)(\?|#|$)/i;
 let redispatching = false;
 function takeOver(element, target) {
   let url, type = '';
@@ -483,7 +1062,7 @@ function takeOver(element, target) {
   }
   if (takeovers.has(element)) return takeovers.get(element);
   if (!url || /^(blob|data|mediasource|mediastream):/i.test(url)) return null;
-  if (type ? !isSystemAudioType(type, false) : !audioExtension.test(url)) return null;
+  if (type ? !canTakeOver(systemType(type, false)) : !mediaExtension.test(url)) return null;
   let parsed; try { parsed = new URL(url, document.baseURI); } catch (e) { return null; }
   if (!/^(https?|file):$/.test(parsed.protocol) && parsed.origin !== location.origin) return null;
   const sameOrigin = parsed.origin === location.origin;
@@ -491,6 +1070,7 @@ function takeOver(element, target) {
   const takeover = playFile(element, parsed.href, sameOrigin);
   takeovers.set(element, takeover);
   takeover.catch(() => {
+    const route = routes.get(element); if (route) route.close();
     takenOver.delete(element); takeovers.delete(element);
     redispatching = true; try { target.dispatchEvent(new Event('error')); } finally { redispatching = false; }
   });
@@ -520,14 +1100,15 @@ if (typeof Audio === 'function') {
   replacement.prototype = NativeAudio.prototype;
   defineOwn(window, 'Audio', { ...getOwn(window, 'Audio'), value: replacement });
 }
+const playTarget = (element) => { const route = routes.get(element); return route ? route.clock : element; };
 replaceMethod(HTMLMediaElement.prototype, 'play', function play() {
   const element = this;
   listenForErrors(element);
-  return apply(original.play, element, []).catch((error) => {
+  return apply(original.play, playTarget(element), []).catch((error) => {
     if (!error || error.name !== 'NotSupportedError') throw error;
     const takeover = takeovers.get(element) || takeOver(element, element);
     if (!takeover) throw error;
-    return takeover.then(() => apply(original.play, element, []), () => { throw error; });
+    return takeover.then(() => apply(original.play, playTarget(element), []), () => { throw error; });
   });
 });
 async function fetchRange(url, credentials, start, end) {
@@ -539,10 +1120,12 @@ async function fetchRange(url, credentials, start, end) {
 async function openFile(url, credentials) {
   const head = await fetchRange(url, credentials, 0, 1 << 20);
   let whole = head.partial ? null : head.bytes;
-  const adts = parseADTS(head.bytes);
+  const adts = audioOn ? parseADTS(head.bytes) : null;
   if (adts) {
     if (head.partial && head.bytes.length === 1 << 20) whole = (await fetchRange(url, credentials, 0, 1 << 30)).bytes;
-    return { whole, ...(whole ? parseADTS(whole) : adts) };
+    const parsed = whole ? parseADTS(whole) : adts;
+    const packets = parsed.packets.map((p) => ({ ...p, dts: p.pts, key: true }));
+    return { whole, duration: parsed.duration, audio: { decoder: parsed.decoder, packets }, video: null };
   }
   let moov = null, data = head.bytes;
   for (const b of MP4.boxes(data, 0, data.length)) {
@@ -564,78 +1147,150 @@ async function openFile(url, credentials) {
     }
     if (!moov) throw new Error('no moov');
   }
-  const init = MP4.parseInit(data.subarray(moov.start));
-  const track = init && init.tracks.find((t) => t.handler === 'soun' && t.decoder);
-  if (!track || init.tracks.some((t) => t.handler === 'vide')) throw new Error('not an audio-only file the system decodes');
-  return { whole, decoder: track.decoder, duration: init.duration || track.duration / track.timescale, packets: MP4.progressiveSamples(data.subarray(moov.start), track) };
+  const box = data.subarray(moov.start);
+  const init = MP4.parseInit(box);
+  if (!init) throw new Error('no moov');
+  const sound = init.tracks.filter((t) => t.handler === 'soun'), picture = init.tracks.filter((t) => t.handler === 'vide');
+  const audioTrack = sound.find((t) => t.decoder), videoTrack = picture.find((t) => t.video);
+  if (sound.length && !(audioOn && audioTrack)) throw new Error('an audio track the system does not decode');
+  if (picture.length && !(videoOn && videoTrack && canTakeOver({ video: true }))) throw new Error('a video track the system does not decode');
+  if (!audioTrack && !videoTrack) throw new Error('nothing to play');
+  const main = videoTrack || audioTrack;
+  return {
+    whole, duration: init.duration || main.duration / main.timescale,
+    audio: audioTrack ? { decoder: audioTrack.decoder, packets: MP4.progressiveSamples(box, audioTrack) } : null,
+    video: videoTrack ? { video: videoTrack.video, samples: MP4.progressiveSamples(box, videoTrack) } : null,
+  };
 }
 async function playFile(element, url, sameOrigin) {
   const credentials = sameOrigin ? 'same-origin' : element.crossOrigin === 'use-credentials' ? 'include' : 'omit';
   takenOver.set(element, url);
   const file = await openFile(url, credentials);
   let whole = file.whole;
+  const route = file.video && canRouteDirectly(element) ? new Route(element) : null;
+  const host = route ? route.clock : element;
   const media = new MediaSource();
   const objectURL = original.createObjectURL.call(URL, media);
-  apply(original.src.set, element, [objectURL]);
+  apply(original.src.set, host, [objectURL]);
   await new Promise((resolve) => media.addEventListener('sourceopen', resolve, { once: true }));
   original.revokeObjectURL.call(URL, objectURL);
   media.duration = file.duration;
-  const real = apply(original.addSourceBuffer, media, [FLAC]);
-  const stream = new SystemAudioStream(file.decoder);
-  let next = 0, busy = false, generation = 0;
-  const chunkSeconds = 10, aheadSeconds = 30, behindSeconds = 20;
-  const packets = file.packets;
-  const indexAt = (time) => { let lo = 0, hi = packets.length - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (packets[mid].pts <= time) lo = mid; else hi = mid - 1; } return lo; };
-  const bufferedEnd = () => { const t = element.currentTime, b = real.buffered; for (let i = 0; i < b.length; i++) if (b.start(i) <= t + 0.1 && b.end(i) >= t) return b.end(i); return t; };
-  const append = (bytes) => new Promise((resolve, reject) => {
-    const done = () => { real.removeEventListener('error', fail); resolve(); };
-    const fail = () => { real.removeEventListener('updateend', done); reject(new Error('append failed')); };
-    real.addEventListener('updateend', done, { once: true });
-    real.addEventListener('error', fail, { once: true });
-    try { apply(original.appendBuffer, real, [bytes]); } catch (e) { real.removeEventListener('updateend', done); real.removeEventListener('error', fail); reject(e); }
+  const lanes = [];
+  if (file.video && route) {
+    const direct = new DirectVideoLane(file.video.video, async (samples) => (await read([samples]))[0]);
+    direct.add(file.video.samples);
+    route.lanes.push(direct);
+    lanes.push({ buffer: apply(original.addSourceBuffer, media, [PLACEHOLDER_TYPE]), items: file.video.samples, next: 0,
+      stream: direct, placeholder: true, initialized: false });
+  } else if (file.video) {
+    lanes.push({ buffer: apply(original.addSourceBuffer, media, [VP9_TYPE]), items: file.video.samples, next: 0,
+      stream: new SystemVideoStream(file.video.video), video: true });
+  }
+  if (file.audio) {
+    lanes.push({ buffer: apply(original.addSourceBuffer, media, [FLAC]), items: file.audio.packets, next: 0,
+      stream: new SystemAudioStream(file.audio.decoder), video: false });
+  }
+  const hasVideo = !!file.video && !route;
+  const chunkSeconds = hasVideo ? 2 : 10, firstChunkSeconds = hasVideo ? 0.5 : 10;
+  const aheadSeconds = hasVideo ? 8 : 30, behindSeconds = hasVideo ? 10 : 20;
+  let busy = false, generation = 0, first = true;
+  const startAt = (items, time, keyOnly) => {
+    let lo = 0, hi = items.length - 1;
+    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (items[mid].dts <= time) lo = mid; else hi = mid - 1; }
+    if (keyOnly) while (lo > 0 && !(items[lo].key && items[lo].pts <= time)) lo--;
+    return lo;
+  };
+  const bufferedEnd = (buffer) => { const t = element.currentTime, b = buffer.buffered; for (let i = 0; i < b.length; i++) if (b.start(i) <= t + 0.1 && b.end(i) >= t) return b.end(i); return t; };
+  const ahead = () => Math.min(...lanes.map((lane) => bufferedEnd(lane.buffer))) - element.currentTime;
+  const append = (buffer, bytes) => new Promise((resolve, reject) => {
+    const done = () => { buffer.removeEventListener('error', fail); resolve(); };
+    const fail = () => { buffer.removeEventListener('updateend', done); reject(new Error('append failed')); };
+    buffer.addEventListener('updateend', done, { once: true });
+    buffer.addEventListener('error', fail, { once: true });
+    try { apply(original.appendBuffer, buffer, [bytes]); } catch (e) { buffer.removeEventListener('updateend', done); buffer.removeEventListener('error', fail); reject(e); }
   });
-  const removeBefore = (time) => new Promise((resolve) => {
-    real.addEventListener('updateend', resolve, { once: true });
-    apply(original.remove, real, [0, time]);
+  const removeBefore = (buffer, time) => new Promise((resolve) => {
+    buffer.addEventListener('updateend', resolve, { once: true });
+    apply(original.remove, buffer, [0, time]);
   });
-  async function readPackets(first, last) {
-    const slice = packets.slice(first, last);
-    if (slice[0].data) return slice;
-    if (whole) return slice.map((p) => ({ pts: p.pts, dur: p.dur, data: whole.subarray(p.off, p.off + p.size) }));
-    const start = slice[0].off, end = Math.max(...slice.map((p) => p.off + p.size));
+  async function read(slices) {
+    let start = Infinity, end = 0;
+    for (const items of slices) for (const p of items) { start = Math.min(start, p.off); end = Math.max(end, p.off + p.size); }
+    if (end === 0 || slices.every((items) => !items.length || items[0].data)) return slices;
+    const view = (bytes, at) => slices.map((items) => items.map((p) => ({ ...p, data: bytes.subarray(p.off - at, p.off - at + p.size) })));
+    if (whole) return view(whole, 0);
     const { bytes, partial } = await fetchRange(url, credentials, start, end);
-    if (!partial) { whole = bytes; return readPackets(first, last); }
-    return slice.map((p) => ({ pts: p.pts, dur: p.dur, data: bytes.subarray(p.off - start, p.off - start + p.size) }));
+    if (!partial) { whole = bytes; return view(whole, 0); }
+    return view(bytes, start);
+  }
+  async function feed(lane, items, cancelled) {
+    if (!items.length) return;
+    let bytes;
+    if (lane.placeholder) {
+      const parts = [];
+      if (!lane.initialized) { parts.push(placeholderInit()); lane.initialized = true; }
+      parts.push(await placeholderSegment(items));
+      bytes = FMP4.concat(parts);
+    } else if (lane.video) {
+      const result = await lane.stream.transcode(items, cancelled);
+      if (cancelled()) return;
+      const parts = [];
+      if (result.initChanged) parts.push(lane.stream.initSegment());
+      if (result.fragment) parts.push(result.fragment);
+      bytes = FMP4.concat(parts);
+    } else {
+      bytes = await lane.stream.decode(items.map((p) => ({ pts: p.pts, dur: p.dur, data: p.data })));
+    }
+    if (!cancelled() && bytes.length) await append(lane.buffer, bytes);
   }
   async function pump() {
     if (busy || media.readyState === 'closed') return;
     busy = true;
     const mine = generation;
+    const cancelled = () => mine !== generation;
     try {
-      while (next < packets.length && bufferedEnd() - element.currentTime < aheadSeconds && mine === generation) {
-        const endTime = packets[next].pts + chunkSeconds;
-        let last = next; while (last < packets.length && packets[last].pts < endTime) last++;
-        const flac = await stream.decode(await readPackets(next, last));
-        if (mine !== generation) break;
-        if (flac.length) { await append(flac); buffered(); }
-        next = last;
+      while (lanes.some((lane) => lane.next < lane.items.length) && ahead() < aheadSeconds && !cancelled()) {
+        const open = lanes.filter((lane) => lane.next < lane.items.length);
+        const from = Math.min(...open.map((lane) => lane.items[lane.next].dts));
+        const endTime = from + (first ? firstChunkSeconds : chunkSeconds);
+        const ends = lanes.map((lane) => {
+          let last = lane.next;
+          while (last < lane.items.length && lane.items[last].dts < endTime) last++;
+          return last;
+        });
+        const slices = await read(lanes.map((lane, i) => (lane.placeholder ? [] : lane.items.slice(lane.next, ends[i]))));
+        lanes.forEach((lane, i) => { if (lane.placeholder) slices[i] = lane.items.slice(lane.next, ends[i]); });
+        if (cancelled()) break;
+        await Promise.all(lanes.map((lane, i) => feed(lane, slices[i], cancelled)));
+        if (cancelled()) break;
+        lanes.forEach((lane, i) => { lane.next = ends[i]; });
+        if (first) { first = false; buffered(); }
         const behind = element.currentTime - behindSeconds;
-        if (behind > 0 && real.buffered.length && real.buffered.start(0) < behind) await removeBefore(behind);
+        for (const lane of lanes) {
+          if (behind > 0 && lane.buffer.buffered.length && lane.buffer.buffered.start(0) < behind) await removeBefore(lane.buffer, behind);
+        }
       }
-      if (next >= packets.length && media.readyState === 'open' && !apply(original.updating, real, [])) apply(original.endOfStream, media, []);
-    } finally { busy = false; }
+      if (!cancelled() && lanes.every((lane) => lane.next >= lane.items.length) && media.readyState === 'open'
+        && lanes.every((lane) => !apply(original.updating, lane.buffer, []))) apply(original.endOfStream, media, []);
+    } finally { if (mine === generation) busy = false; }
   }
   element.addEventListener('timeupdate', () => { pump().catch(() => {}); });
   element.addEventListener('seeking', () => {
-    const t = element.currentTime, b = real.buffered;
-    for (let i = 0; i < b.length; i++) if (b.start(i) <= t && t < b.end(i) - 0.5) return;
-    generation++; next = indexAt(t); stream.restart();
+    const t = element.currentTime;
+    const inside = (buffer) => { const b = buffer.buffered; for (let i = 0; i < b.length; i++) if (b.start(i) <= t && t < b.end(i) - 0.5) return true; return false; };
+    if (lanes.every((lane) => inside(lane.buffer))) return;
+    generation++; first = true;
+    for (const lane of lanes) {
+      lane.next = startAt(lane.items, t, lane.video || lane.placeholder);
+      if (!lane.placeholder) lane.stream.restart();
+    }
     const restart = () => { busy = false; pump().catch(() => {}); };
-    if (apply(original.updating, real, [])) real.addEventListener('updateend', restart, { once: true }); else restart();
+    const updating = lanes.find((lane) => apply(original.updating, lane.buffer, []));
+    if (updating) updating.buffer.addEventListener('updateend', restart, { once: true }); else restart();
   });
   let buffered;
-  const first = new Promise((resolve) => { buffered = resolve; });
-  await Promise.race([first, pump().then(buffered)]);
+  const firstBuffered = new Promise((resolve) => { buffered = resolve; });
+  await Promise.race([firstBuffered, pump().then(buffered)]);
 }
 })
 """##

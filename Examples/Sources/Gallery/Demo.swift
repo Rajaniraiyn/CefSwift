@@ -72,6 +72,7 @@ enum Demos {
         DiscardDemo(),
         MediaRouterDemo(),
         SystemMediaDemo(),
+        SystemVideoDemo(),
         CodecSupportDemo(),
 
         BookmarksDemo(),

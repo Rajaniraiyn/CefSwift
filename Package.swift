@@ -55,10 +55,13 @@ let package = Package(
         // The system media decoders' XPC service (product cefswift-media),
         // which `cef bundle` puts in Contents/XPCServices with the App
         // Sandbox when an app lists the `systemMediaDecoders` capability.
-        // Foundation and AudioToolbox; no CEF.
+        // Foundation, AudioToolbox and VideoToolbox; no CEF.
         .executableTarget(
             name: "CefMediaService",
-            linkerSettings: [.linkedFramework("AudioToolbox")]
+            linkerSettings: [
+                .linkedFramework("AudioToolbox"), .linkedFramework("VideoToolbox"),
+                .linkedFramework("CoreMedia"), .linkedFramework("CoreVideo"), .linkedFramework("IOSurface"),
+            ]
         ),
         // The helper executable: a few lines calling CefRenderer.
         .executableTarget(

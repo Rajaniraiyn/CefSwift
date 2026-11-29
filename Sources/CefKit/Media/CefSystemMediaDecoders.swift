@@ -1,6 +1,7 @@
 import CCef
 import CefBase
 import Foundation
+import IOSurface
 
 extension CefRuntime.Configuration.Services {
     /// Media that CEF's official builds cannot decode and pages play with
@@ -21,20 +22,42 @@ extension CefRuntime.Configuration.Services {
     ///   could read the file itself: same origin, or cross-origin with
     ///   `crossorigin` and CORS.
     ///
+    /// With ``video``, H.264 and HEVC video plays too, decoded by
+    /// VideoToolbox (in hardware) and handed to Chromium as VP9, which
+    /// Chromium encodes with its own encoder in the page's renderer:
+    ///
+    /// - Media Source Extensions: `video/mp4` with `avc1`, `avc3`, `hvc1`
+    ///   or `hev1`, alone or with one of the audio codecs above (with
+    ///   ``audio``).
+    /// - `<video>` whose source is an `.mp4`, `.m4v` or `.mov` file of
+    ///   H.264 or HEVC (and AAC, with ``audio``) the native player
+    ///   rejects, under the same origin rule as audio.
+    ///
     /// Decoding happens in CefSwift's media service, an XPC service in the
     /// App Sandbox that `cef bundle` adds to apps listing the
     /// `systemMediaDecoders` capability in `cefapp.json`; without the
     /// service the option does nothing and pages see what they would
-    /// without it. Video in those codecs, encrypted media (EME), and
-    /// cross-origin files without CORS play as without the option: not at
-    /// all. The guide's "System media decoders" lists what a page can
-    /// observe.
+    /// without it. Encrypted media (EME) and cross-origin files without
+    /// CORS play as without the option: not at all. The guide's "System
+    /// media decoders" lists what a page can observe and what video costs.
     public struct SystemMediaDecoders: OptionSet, Sendable, Hashable {
         public let rawValue: Int
         public init(rawValue: Int) { self.rawValue = rawValue }
 
         /// AAC, AC-3, E-AC-3 and Apple Lossless audio, as described above.
         public static let audio = SystemMediaDecoders(rawValue: 1 << 0)
+        /// H.264 and HEVC video, re-encoded as VP9, as described above.
+        public static let video = SystemMediaDecoders(rawValue: 1 << 1)
+
+        /// The kinds as the renderer switch's value: `audio,video`, and
+        /// `direct` for video's direct route, which the environment
+        /// variable `CEFSWIFT_DIRECT_VIDEO=0` turns off, for the VP9 route
+        /// everywhere (see the design notes' "The direct route, measured").
+        var switchValue: String {
+            var kinds = [(SystemMediaDecoders.audio, "audio"), (.video, "video")].filter { contains($0.0) }.map(\.1)
+            if contains(.video), ProcessInfo.processInfo.environment["CEFSWIFT_DIRECT_VIDEO"] != "0" { kinds.append("direct") }
+            return kinds.joined(separator: ",")
+        }
     }
 }
 
@@ -60,7 +83,7 @@ final class CefMediaDecoding {
 
     /// Whether the option is on and the app carries the service.
     nonisolated static func isAvailable(configuration: CefRuntime.Configuration) -> Bool {
-        configuration.services.systemMediaDecoders.contains(.audio) && serviceName != nil
+        !configuration.services.systemMediaDecoders.isEmpty && serviceName != nil
     }
 
     /// The service's name, the bundle identifier of the app's media
@@ -97,7 +120,8 @@ final class CefMediaDecoding {
     /// A media message from a renderer. Returns whether it was one.
     func received(_ name: String, payload: CefWirePayload, from frame: CefRef<cef_frame_t>) -> Bool {
         guard name.hasPrefix(CefMediaMessage.prefix) else { return false }
-        guard CefRuntime.shared.configuration?.services.systemMediaDecoders.contains(.audio) == true else { return true }
+        guard let kinds = CefRuntime.shared.configuration?.services.systemMediaDecoders, !kinds.isEmpty else { return true }
+        if name == CefMediaMessage.decodeVideo.text, !kinds.contains(.video) { return true }
         let frameID = CefStringUtil.takingUserFree(frame.pointer.pointee.get_identifier(frame.pointer)) ?? ""
         var reader = payload.reader
         guard let header = try? reader.header() else { return true }
@@ -107,6 +131,9 @@ final class CefMediaDecoding {
         case CefMediaMessage.decode.text:
             decode(stream: stream, request: header.call, discontinuity: header.succeeded != 0, reader: reader,
                    payload: payload, frame: frame)
+        case CefMediaMessage.decodeVideo.text:
+            decodeVideo(stream: stream, request: header.call, discontinuity: header.succeeded != 0, reader: reader,
+                        payload: payload, frame: frame)
         case CefMediaMessage.release.text:
             service()?.releaseStream(stream)
         default:
@@ -143,6 +170,84 @@ final class CefMediaDecoding {
                 stream: stream, codec: codec, sampleRate: rate, channels: Int(channels), configuration: data(configuration),
                 discontinuity: discontinuity, packets: data(packets), sizes: data(sizes), timing: data(timing),
                 reply: Self.replyHandler(request, to: frame))
+        }
+    }
+
+    /// Values: codec, width, height, configuration (bytes), packets
+    /// (bytes), sizes (bytes), timing (bytes).
+    private func decodeVideo(
+        stream: String, request: Int32, discontinuity: Bool, reader: CefWireReader, payload: CefWirePayload,
+        frame: CefRef<cef_frame_t>
+    ) {
+        var reader = reader
+        guard let codec = try? reader.readString(),
+              let width = try? reader.readNumber(), let height = try? reader.readNumber(),
+              let configuration = try? reader.readBytes(), let packets = try? reader.readBytes(),
+              let sizes = try? reader.readBytes(), let timing = try? reader.readBytes(),
+              let service = service(onFailure: Self.failureHandler(request, to: frame))
+        else {
+            Self.reply(request, result: .failure("The request could not be read."), to: frame)
+            return
+        }
+        func data(_ run: UnsafeRawBufferPointer) -> Data {
+            run.isEmpty ? Data() : Data(bytesNoCopy: UnsafeMutableRawPointer(mutating: run.baseAddress!), count: run.count, deallocator: .none)
+        }
+        withExtendedLifetime(payload) {
+            service.decodeVideo(
+                stream: stream, codec: codec, width: Int(width), height: Int(height), configuration: data(configuration),
+                discontinuity: discontinuity, packets: data(packets), sizes: data(sizes), timing: data(timing),
+                reply: Self.videoReplyHandler(request, stream: stream, service: service, to: frame))
+        }
+    }
+
+    /// The service's frames, on its queue: each surface's planes are
+    /// copied once, into the message for the renderer, and the service
+    /// is told it may reuse them.
+    private nonisolated static func videoReplyHandler(
+        _ request: Int32, stream: String, service: CefMediaServiceInterface, to frame: CefRef<cef_frame_t>
+    ) -> @Sendable ([IOSurface]?, Data?, String?) -> Void {
+        nonisolated(unsafe) let frame = frame
+        nonisolated(unsafe) let service = service
+        return { surfaces, times, error in
+            guard let surfaces, let times, let first = surfaces.first else {
+                if surfaces != nil { service.releaseFrames(stream) }
+                let result: Result = surfaces != nil ? .success([]) : .failure(error ?? "The media service failed.")
+                reply(request, result: result, to: frame)
+                return
+            }
+            defer { service.releaseFrames(stream) }
+            var header = Data()
+            for value in [Double(first.width), Double(first.height)] {
+                withUnsafeBytes(of: value.bitPattern.littleEndian) { header.append(contentsOf: $0) }
+            }
+            header.append(times)
+            for surface in surfaces { surface.lock(options: .readOnly, seed: nil) }
+            defer { for surface in surfaces { surface.unlock(options: .readOnly, seed: nil) } }
+            var buffer = CefWireBuffer()
+            buffer.append(header: CefWireHeader(call: request, succeeded: true))
+            buffer.append(bytes: header.count) { target in header.copyBytes(to: target.assumingMemoryBound(to: UInt8.self), count: header.count) }
+            for surface in surfaces {
+                nonisolated(unsafe) let surface = surface
+                let width = surface.width, height = surface.height
+                let chromaWidth = (width + 1) / 2 * 2, chromaHeight = (height + 1) / 2
+                buffer.append(bytes: width * height + chromaWidth * chromaHeight) { target in
+                    var at = target
+                    for (plane, rowBytes, rows) in [(0, width, height), (1, chromaWidth, chromaHeight)] {
+                        let source = surface.baseAddressOfPlane(at: plane)
+                        let stride = surface.bytesPerRowOfPlane(at: plane)
+                        if stride == rowBytes {
+                            at.copyMemory(from: source, byteCount: rowBytes * rows)
+                            at += rowBytes * rows
+                        } else {
+                            for row in 0..<rows {
+                                at.copyMemory(from: source + row * stride, byteCount: rowBytes)
+                                at += rowBytes
+                            }
+                        }
+                    }
+                }
+            }
+            send(buffer, to: frame)
         }
     }
 
@@ -187,6 +292,11 @@ final class CefMediaDecoding {
             buffer.append(header: CefWireHeader(call: request, succeeded: false))
             buffer.append(message)
         }
+        send(buffer, to: frame)
+    }
+
+    /// Sends a `decoded` reply from the UI thread.
+    private nonisolated static func send(_ buffer: borrowing CefWireBuffer, to frame: CefRef<cef_frame_t>) {
         guard let message = buffer.makeMessage(CefMediaMessage.decoded) else { return }
         nonisolated(unsafe) let sent = message
         nonisolated(unsafe) let frame = frame
@@ -209,6 +319,11 @@ protocol CefMediaServiceInterface {
         stream: String, codec: String, sampleRate: Double, channels: Int, configuration: Data,
         discontinuity: Bool, packets: Data, sizes: Data, timing: Data,
         reply: @escaping ([Data]?, String?) -> Void)
+    func decodeVideo(
+        stream: String, codec: String, width: Int, height: Int, configuration: Data,
+        discontinuity: Bool, packets: Data, sizes: Data, timing: Data,
+        reply: @escaping ([IOSurface]?, Data?, String?) -> Void)
+    func releaseFrames(_ stream: String)
     func releaseStream(_ stream: String)
 }
 
@@ -218,6 +333,10 @@ enum CefMediaServiceInterfaceDescription {
         interface.setClasses(
             NSSet(array: [NSArray.self, NSData.self]) as? Set<AnyHashable> ?? [],
             for: #selector(CefMediaServiceInterface.decodeAudio(stream:codec:sampleRate:channels:configuration:discontinuity:packets:sizes:timing:reply:)),
+            argumentIndex: 0, ofReply: true)
+        interface.setClasses(
+            NSSet(array: [NSArray.self, IOSurface.self]) as? Set<AnyHashable> ?? [],
+            for: #selector(CefMediaServiceInterface.decodeVideo(stream:codec:width:height:configuration:discontinuity:packets:sizes:timing:reply:)),
             argumentIndex: 0, ofReply: true)
         return interface
     }
