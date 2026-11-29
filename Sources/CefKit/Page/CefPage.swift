@@ -69,6 +69,10 @@ public final class CefPage: Identifiable {
     }
     /// The main frame's URL.
     public internal(set) var url: URL?
+    /// The page's title. A page that changes it many times a second
+    /// shows the latest at most once per display frame, every page's
+    /// together, and the title a load ended with by the time
+    /// ``isLoading`` turns `false`.
     public internal(set) var title = ""
     public internal(set) var isLoading = false
     public internal(set) var canGoBack = false
@@ -283,6 +287,10 @@ public final class CefPage: Identifiable {
     /// a `CefWebView` leaves the hierarchy, is kept here until a host shows
     /// it again or the page closes.
     @ObservationIgnored var parkedNativeView: NSView?
+    /// The title and icon reported since the last display update
+    /// (``CefDisplayUpdates``).
+    @ObservationIgnored var pendingDisplay = PendingDisplay()
+    @ObservationIgnored var isAwaitingDisplayUpdate = false
 
     /// Lets go of the parked native view. Releasing the last reference to
     /// a windowed page's view can close the Chromium page at once, which

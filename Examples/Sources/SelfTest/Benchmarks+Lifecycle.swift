@@ -51,11 +51,16 @@ final class HostedBenchmarkPage {
         }
     }
 
-    func close() async {
+    /// Closes the page, then its window, and returns whether the page
+    /// closed within `timeout`, before its window did.
+    @discardableResult
+    func close(within timeout: Duration = .seconds(15)) async -> Bool {
         page.close(force: true)
-        _ = await SelfTest.waitUntil { page.state == .closed }
+        let closed = await SelfTest.waitUntil(timeout: timeout) { page.state == .closed }
         if pageWindow == nil { window.close() }
-        _ = await SelfTest.waitUntil { CefWindow.all.isEmpty }
+        // Its own window: another test window may stay open.
+        _ = await SelfTest.waitUntil { page.state == .closed && (pageWindow?.isClosed ?? true) }
+        return closed
     }
 }
 

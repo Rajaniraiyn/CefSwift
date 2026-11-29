@@ -28,6 +28,10 @@ extension CefRuntime.Configuration {
         case "minimal": configuration.processPolicy = .minimal
         default: break
         }
+        // -messageLoop chromium, for measuring it (design notes, Timers).
+        if UserDefaults.standard.string(forKey: "messageLoop") == "chromium" {
+            configuration.messageLoop = .chromium
+        }
         return configuration
     }
 }
