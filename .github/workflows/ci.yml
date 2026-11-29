@@ -658,6 +658,52 @@ jobs:
           git diff --exit-code
           test -z "$(git status --porcelain)"
 
+  # The Sparkle example (Examples/SparkleUpdates), a package of its own that
+  # depends on Sparkle, built and bundled with the Command Line Tools and
+  # checked with cef doctor: Sparkle's helpers signed inside out. On main
+  # only, after unit (like xcode); not required.
+  sparkle:
+    needs: [changes, unit]
+    if: >-
+      !cancelled() && needs.changes.outputs.code == 'true' && github.event_name != 'pull_request'
+    runs-on: macos-15
+    timeout-minutes: 40
+    env:
+      DEVELOPER_DIR: /Library/Developer/CommandLineTools
+    defaults:
+      run:
+        working-directory: Examples/SparkleUpdates
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read the pinned CEF version
+        id: cef
+        run: echo "version=$(jq -r .cef ../../CEF_VERSION.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache CEF downloads
+        uses: actions/cache@v4
+        with:
+          path: Examples/SparkleUpdates/.cef/downloads
+          key: cef-${{ steps.cef.outputs.version }}-macosarm64-minimal
+
+      - name: Bundle and check the app
+        run: |
+          swift --version
+          swift package --allow-writing-to-package-directory --allow-network-connections all \
+            cef bundle --product SparkleExample
+          swift package --allow-writing-to-package-directory --allow-network-connections all \
+            cef doctor --product SparkleExample
+          codesign --verify --strict --deep dist/SparkleExample.app
+          for helper in Autoupdate Updater.app XPCServices/Installer.xpc XPCServices/Downloader.xpc; do
+            codesign --verify --strict \
+              "dist/SparkleExample.app/Contents/Frameworks/Sparkle.framework/Versions/B/$helper"
+          done
+
+      - name: Working tree must stay clean
+        run: |
+          git diff --exit-code
+          test -z "$(git status --porcelain)"
+
   # `cefswift new`'s templates (Templates/), each generated against this
   # checkout, unit-tested where it has tests, bundled, checked with
   # cef doctor and launched; then the browser template's Xcode project built

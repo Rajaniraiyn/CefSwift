@@ -32,6 +32,7 @@
     "Examples/Sources/Minimal/*",
     "Examples/Sources/Browser/*",
     "Examples/Sources/Compat/*",
+    "Examples/SparkleUpdates/*",
     "Examples/Xcode/*",
     "Examples/README.md",
     "Scripts/check-doc-samples.py",
