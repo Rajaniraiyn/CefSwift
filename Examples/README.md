@@ -1,10 +1,10 @@
 # Examples
 
 Five apps built on CefSwift (Browser, Gallery, Minimal, Compat, SelfTest),
-the Browser's WebKit library (`SystemEngine`) and an Xcode project, in a
-package of their own that depends on the checkout above it, and a Sparkle
-example in a package of its own ([SparkleUpdates](#sparkleupdates)). They need
-macOS 15. Bundle and run one from the repository root:
+the Browser's WebKit library (`SystemEngine`) and an Xcode project share a
+package that depends on the checkout above it. A Sparkle example has a
+package of its own ([SparkleUpdates](#sparkleupdates)). They need macOS 15.
+Bundle and run one from the repository root:
 
 ```sh
 swift package --package-path Examples \

@@ -1,0 +1,14 @@
+name: Working tree must stay clean
+description: Fails when the build changed or left a file that .gitignore does not cover.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        git diff --exit-code
+        dirty="$(git status --porcelain)"
+        if [ -n "$dirty" ]; then
+          echo "Working tree is dirty after the build — add the offenders to .gitignore:"
+          echo "$dirty"
+          exit 1
+        fi

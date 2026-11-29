@@ -64,11 +64,7 @@ public struct CefZoomLevels {
     /// Changes to the list: one value per change, the newest kept, while
     /// the settings host runs (a call starts it).
     public var changes: AsyncStream<Void> {
-        let events = profile.serviceHosts.events(ChromiumSettingsServices.settings, "onZoomLevelsChanged", bufferingPolicy: .bufferingNewest(1))
-        return AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
-            let task = Task { for await _ in events { continuation.yield() }; continuation.finish() }
-            continuation.onTermination = { _ in task.cancel() }
-        }
+        profile.settingsChanges(ChromiumSettingsServices.settings, "onZoomLevelsChanged")
     }
 
     private struct Record: Decodable {
@@ -77,11 +73,9 @@ public struct CefZoomLevels {
     }
 
     private func call(_ function: String, _ arguments: CefJSON) async throws -> [Site] {
-        guard !profile.isIncognito else {
-            throw CefError.operationFailed("zoom levels are not available in an incognito profile")
-        }
-        let records = try await profile.serviceHosts.call(
-            ChromiumSettingsServices.settings, function, arguments, as: [Record].self, isIdempotent: arguments == [:])
+        let records = try await profile.settingsCall(
+            ChromiumSettingsServices.settings, function, arguments, as: [Record].self, isIdempotent: arguments == [:],
+            feature: "zoom levels are")
         return records.compactMap { record in
             // Chromium formats the zoom for display ("125%", "125 %").
             guard let percent = Int(record.zoom.filter(\.isNumber)) else { return nil }

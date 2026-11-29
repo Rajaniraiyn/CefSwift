@@ -81,11 +81,7 @@ public struct CefPasswords {
     /// Changes to the saved sign-ins: one value per change, the newest
     /// kept, while the password-manager host runs (a call starts it).
     public var changes: AsyncStream<Void> {
-        let events = profile.serviceHosts.events(ChromiumSettingsServices.passwords, "changed", bufferingPolicy: .bufferingNewest(1))
-        return AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
-            let task = Task { for await _ in events { continuation.yield() }; continuation.finish() }
-            continuation.onTermination = { _ in task.cancel() }
-        }
+        profile.settingsChanges(ChromiumSettingsServices.passwords, "changed")
     }
 
     private struct Record: Decodable {
@@ -109,11 +105,9 @@ public struct CefPasswords {
     private func call<Result: Decodable & Sendable>(
         _ function: String, _ arguments: CefJSON, as type: Result.Type, isIdempotent: Bool
     ) async throws -> Result {
-        guard !profile.isIncognito else {
-            throw CefError.operationFailed("passwords are not available in an incognito profile")
-        }
-        return try await profile.serviceHosts.call(
-            ChromiumSettingsServices.passwords, function, arguments, as: type, isIdempotent: isIdempotent)
+        try await profile.settingsCall(
+            ChromiumSettingsServices.passwords, function, arguments, as: type, isIdempotent: isIdempotent,
+            feature: "passwords are")
     }
 }
 

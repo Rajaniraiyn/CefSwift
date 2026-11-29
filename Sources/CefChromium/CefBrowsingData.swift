@@ -62,14 +62,11 @@ public struct CefBrowsingData {
     /// Clears `kinds` in `range`, and returns once Chromium has.
     public func clear(_ kinds: Kinds, in range: TimeRange) async throws {
         guard !kinds.isEmpty else { return }
-        guard !profile.isIncognito else {
-            throw CefError.operationFailed("clearing browsing data is not available in an incognito profile")
-        }
-        _ = try await profile.serviceHosts.call(
+        _ = try await profile.settingsCall(
             ChromiumSettingsServices.settings,
             "(s, a) => s.send('initializeClearBrowsingData').then(() => s.send('clearBrowsingData', a.prefs, a.period))",
             ["prefs": .array(kinds.preferenceNames.map(CefJSON.string)), "period": .number(Double(range.rawValue))],
-            as: CefJSON.self, timeout: .seconds(120))
+            as: CefJSON.self, timeout: .seconds(120), feature: "clearing browsing data is")
     }
 }
 

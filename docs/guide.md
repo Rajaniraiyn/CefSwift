@@ -2997,12 +2997,9 @@ thread, like `decide`.
 
 The status and headers cannot change: CEF filters a response's body as it
 streams, but hands the response's headers to the embedder read-only
-(`get_resource_response_filter`, `on_resource_response`). Rewriting them
-would mean answering the request with the app's own resource handler
-that fetches it again, outside Chromium's network loader, so that CORS,
-the HTTP cache and service workers would see the app's response rather
-than the site's; CefKit does not do that. What a rewrite costs is in the
-[design notes](design-notes.md#rewriting-response-bodies).
+(`get_resource_response_filter`, `on_resource_response`). The
+[design notes](design-notes.md#rewriting-response-bodies) cover the route
+around that, which CefKit does not take, and what a rewrite costs.
 
 Chromium waits for the answer on its IO thread, so the closure runs
 there, isolated to `CefIOActor`, and must be fast. State it keeps on
@@ -3436,8 +3433,8 @@ reads history when the menu bar opens, so at launch it starts no host.
 
 ### Zoom levels, search engines, browsing data and passwords
 
-CefChromium also reaches what Chromium's settings pages change, for a
-browser's own settings screens:
+For a browser's own settings screens, CefChromium also reaches what
+Chromium's settings pages change:
 
 ```swift
 let profile = CefProfile.default
@@ -4022,8 +4019,8 @@ for await event in page.devTools.events(RequestWillBeSent.self) {
 ```
 
 A typed command's parameters are encoded once into the message, and its
-result is decoded straight from the reply's bytes, as `send(_:_:as:)`'s
-now is: there is no `CefJSON` tree in between. A typed event stream
+result is decoded straight from the reply's bytes, as with
+`send(_:_:as:)`, with no `CefJSON` tree in between. A typed event stream
 decodes each event from Chromium's buffer the same way, and an event
 that does not decode is dropped and logged. The saving is small next to
 what Chromium does: decoding a reply holding a 4 MB image took 14.8 ms
@@ -4156,10 +4153,10 @@ identifier step and presses Next.
 No host got the "may not be secure" page at the identifier step. After
 six tries in ten minutes from one address, Google asked every host for a
 CAPTCHA ("Type the text you hear or see"), as it does for any browser
-that signs in repeatedly. Without an account, the measurement stops
-before the password step, where Google can still refuse a browser; it
-was not reached. Not measured, but each changes what the sign-in page
-sees and so could change Google's answer:
+that signs in repeatedly. Without an account the measurement stops
+before the password step, where Google can still refuse a browser. Not
+measured, but each changes what the sign-in page sees and so could
+change Google's answer:
 
 - A `.custom` user agent, which drops the client hints' versions, or one
   that names another browser than the one running.
@@ -4579,13 +4576,12 @@ messages). The shim leaves no global. What still tells:
 
 CefSwift has no updater of its own and does not depend on one.
 [Sparkle 2](https://sparkle-project.org) updates a CefSwift app as it does
-any Mac app; what is particular to one is its size (Chromium's framework
-is most of the app), the helper apps and Sparkle's own helpers that must
-all carry the app's signature, and notarization. The SparkleUpdates
-example (`Examples/SparkleUpdates`, a package of its own) is a complete
-one: one window, Check for Updates… in the app menu, and `demo.sh`, which
-builds 1.0 and 1.1, makes the appcast and installs the update from a local
-server.
+any Mac app. What differs is the size (Chromium's framework is most of the
+app), the helper apps and Sparkle's own helpers, which must all carry the
+app's signature, and notarization. The SparkleUpdates example
+(`Examples/SparkleUpdates`, a package of its own) has one window, Check
+for Updates… in the app menu, and `demo.sh`, which builds 1.0 and 1.1,
+makes the appcast and installs the update from a local server.
 
 **Add Sparkle** to the app's target, and give the bundle a feed and the
 public half of an EdDSA key in cefapp.json's `infoPlist`:
@@ -4677,10 +4673,10 @@ with the Command Line Tools and signed ad hoc: 1.0 reads the appcast from
 `127.0.0.1`, downloads the delta, verifies its EdDSA signature, installs
 1.1 in place and relaunches it, about 5 seconds after launch, and the
 installed app's signature verifies. Without `--unattended`, App menu ›
-Check for Updates… offers 1.1 in Sparkle's own window. Two things in it are
-for a local run only. The feed is plain HTTP, which the demo allows with
+Check for Updates… offers 1.1 in Sparkle's own window. Two things are for
+a local run only. The feed is plain HTTP, which the demo allows with
 `NSAllowsLocalNetworking` in its Info.plist overlay; a real feed is HTTPS.
-And the builds are signed ad hoc, so each has a signature of its own:
+The builds are signed ad hoc, so each has a signature of its own:
 `generate_appcast` warns that the two signing identities differ, and
 Sparkle accepts the update on its EdDSA signature alone. A release signed
 with one Developer ID passes both checks. The app installs without

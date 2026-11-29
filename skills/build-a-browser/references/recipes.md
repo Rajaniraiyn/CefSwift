@@ -1,10 +1,5 @@
 # Recipes: Arc-style vertical tabs, spaces, a command bar
 
-Address-bar suggestions live in the command bar here: the address field
-opens it with `replacingCurrentTab: true`. For suggestions in a list hanging
-under the field, read the Browser example's
-[`AddressSuggestions.swift`](https://github.com/Rajaniraiyn/CefSwift/blob/main/Examples/Sources/Browser/Features/AddressBar/AddressSuggestions.swift).
-
 Each recipe builds on the starter ([starter.md](starter.md)): a `Browser`
 controller and windows dressed in `CefTabs.onWindowOpened`. Every snippet
 compiles against CefSwift 0.2; each one is a file of its own in
@@ -355,5 +350,6 @@ struct CommandBarCommands: Commands {
 
 To make ⌘T open the bar instead of a blank tab, as Arc does, give New Tab
 the command bar's action. Up and Down selection is left out for length;
-the Browser example's `Features/AddressBar/AddressSuggestions.swift` has
-it, with inline completion.
+the Browser example's
+[`AddressSuggestions.swift`](https://github.com/Rajaniraiyn/CefSwift/blob/main/Examples/Sources/Browser/Features/AddressBar/AddressSuggestions.swift)
+has it, with inline completion, in a list under the address field.

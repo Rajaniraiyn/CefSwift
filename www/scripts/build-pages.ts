@@ -244,12 +244,17 @@ for (const page of skeletons) {
   rendered.push({ route: page.route, lines });
 }
 
-// Headings are slugged from their text: drop inline code ticks, links and emphasis.
+// Headings are slugged from their text: drop inline code ticks, links and
+// emphasis (outside code, so `CEF_API_VERSION` keeps its underscores).
 function stripInline(text: string): string {
   return text
-    .replace(/`([^`]*)`/g, "$1")
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/[*_]{1,2}([^*_]+)[*_]{1,2}/g, "$1");
+    .split(/(`[^`]*`)/)
+    .map((part) =>
+      part.startsWith("`")
+        ? part.slice(1, -1)
+        : part.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_]{1,2}([^*_]+)[*_]{1,2}/g, "$1"),
+    )
+    .join("");
 }
 
 function sitePath(route: string): string {

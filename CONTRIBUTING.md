@@ -31,10 +31,12 @@ The default build system links the helper-startup library without the
 Address Sanitizer runtime, so that one uses the native build system.
 
 The Command Line Tools are enough; only the Xcode example needs Xcode.
-CI's `selftest` jobs build and bundle SelfTest (on main also the other examples), and `unit` tests on main, with the tools
-alone (`DEVELOPER_DIR=/Library/Developer/CommandLineTools`), so keep
-everything building that way. SwiftUI's macros need a plugin only Xcode
-ships, so the library and the examples use none:
+CI builds with the tools alone
+(`DEVELOPER_DIR=/Library/Developer/CommandLineTools`): the `selftest` jobs
+build and bundle SelfTest (on main, the other examples too), and on main
+`unit` runs the tests that way. Keep everything building with them.
+SwiftUI's macros need a plugin only Xcode ships, so the library and the
+examples use none:
 
 - No `@Entry`, `#Preview` or `@Previewable`: write an `EnvironmentKey` out.
 - No `@State`: the tools' macOS 27 SDK makes it a macro. Each target that
