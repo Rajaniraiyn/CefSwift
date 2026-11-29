@@ -39,7 +39,7 @@ Bundle it with `swift package cef bundle --product MyApp` and open
 CefSwift uses the official prebuilt CEF at the version `CEF_VERSION.json`
 pins; custom CEF builds are not supported. Its API can change between
 minor releases, so depend on one minor version
-(`.upToNextMinor(from: "0.2.0")`).
+(`.upToNextMinor(from: "0.3.0")`).
 
 <!-- section docs/guide.md# -->
 
