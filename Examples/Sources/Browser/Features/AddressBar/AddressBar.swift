@@ -158,10 +158,15 @@ extension AddressBar {
     /// or, for other schemes, the address as Chromium shows it to decide
     /// on trust (`securityDisplay`, from
     /// `CefRuntime.securityDisplayString(for:)`): never a `data:` page's
-    /// whole content.
-    nonisolated static func summary(of url: URL?, title: String, securityDisplay: String? = nil) -> String {
+    /// whole content. `title` is read only for an internal page, so that
+    /// the field does not redraw, with every feature's items in it, each
+    /// time a web page changes its title (some do so many times a second).
+    nonisolated static func summary(of url: URL?, title: @autoclosure () -> String, securityDisplay: String? = nil) -> String {
         guard let url, url.absoluteString != "about:blank" else { return "" }
-        if BrowserPages.isInternal(url) { return title.isEmpty ? url.absoluteString : title }
+        if BrowserPages.isInternal(url) {
+            let title = title()
+            return title.isEmpty ? url.absoluteString : title
+        }
         guard let host = url.host(), url.scheme == "https" || url.scheme == "http" else {
             guard url.scheme == "data" else { return securityDisplay ?? url.absoluteString }
             // However Chromium spells it, a page's content is not its address.

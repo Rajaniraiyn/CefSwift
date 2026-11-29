@@ -474,6 +474,14 @@ build.
   The Swift runtime and the system's libraries are part of macOS and are
   not copied.
 
+A framework can hold programs of its own: Sparkle's has `Autoupdate`,
+`Updater.app` and two XPC services. `bundle` signs each of them with the
+app's identity, hardened runtime and timestamp, inside out and keeping the
+entitlements each was signed with (less `com.apple.application-identifier`,
+which only a provisioning profile could grant), before it signs the framework
+(`codesign --deep` would drop those entitlements). See
+[Shipping updates with Sparkle](guide.md#shipping-updates-with-sparkle).
+
 The build links executables with run paths into the build directory and
 the toolchain. `bundle` removes each absolute run path outside `/usr/lib`
 and `/System` from the binaries it copies, and adds

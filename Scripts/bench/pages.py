@@ -11,7 +11,9 @@ table, a documentation page, a feed, a form, a dashboard): about 100 KB of
 HTML, CSS and JavaScript that builds about 2,000 elements, keeps a data
 model of about 2 MB in the JavaScript heap, and draws a canvas. Nothing
 runs after load: no timers, animations or network requests, so a browser's
-idle CPU is its own.
+idle CPU is its own. With `bench.py --timers` each page also runs
+TIMER_SCRIPT, timers of the kind background tabs keep, to measure how a
+browser throttles them.
 
 Each page reports two events to the server it came from with
 `navigator.sendBeacon`: `load` (the window's load event) and `fcp` (first
@@ -152,8 +154,35 @@ def body(kind: str, rng: random.Random) -> str:
     return "\n".join(parts)
 
 
-def page(index: int) -> str:
-    """The HTML of page `index`, 1 to COUNT."""
+# With `--timers`: what many open tabs do in the background, polling and
+# updating a clock. Every 50 ms an interval touches the data model and the
+# DOM; every second a timeout chain re-renders a line; and an animation
+# frame loop runs while the tab is visible. Browsers throttle all three in
+# background tabs to different degrees, which is what this variant shows.
+TIMER_SCRIPT = """
+(function () {
+  var model = window.model || [];
+  var title = document.title;
+  var clock = document.createElement('p');
+  document.body.appendChild(clock);
+  var n = 0;
+  setInterval(function () {
+    n++;
+    var item = model.length ? model[n % model.length] : null;
+    if (item) { item.ticks = (item.ticks || 0) + 1; }
+    document.title = title + ' (' + (n % 10) + ')';
+  }, 50);
+  (function tick() {
+    clock.textContent = new Date().toISOString();
+    setTimeout(tick, 1000);
+  })();
+  (function frame() { n++; requestAnimationFrame(frame); })();
+})();
+"""
+
+
+def page(index: int, timers: bool = False) -> str:
+    """The HTML of page `index`, 1 to COUNT; `timers` adds TIMER_SCRIPT."""
     rng = random.Random(index)
     kind = KINDS[(index - 1) % len(KINDS)]
     hue = (index * 47) % 360
@@ -179,6 +208,7 @@ def page(index: int) -> str:
 <div id="generated"></div></section></main>
 <script>{library}</script>
 <script>{APP_SCRIPT % {"seed": index * 7919, "words": words_js}}</script>
+{"<script>" + TIMER_SCRIPT + "</script>" if timers else ""}
 </body></html>
 """
 

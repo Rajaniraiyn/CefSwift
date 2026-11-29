@@ -72,6 +72,17 @@ extension CefRuntime.Configuration {
     /// center; see ``Services/systemNotifications``.
     static let systemNotificationsFeature = "SystemNotifications"
 
+    /// V8's limit-based memory reducer (`--memory-reducer-limit-based`,
+    /// as a `V8Flag_` feature), on in every configuration. V8's own
+    /// default waits 30 s after a page has loaded, then repeats until the
+    /// page allocates little, before it collects a heap the page no longer
+    /// grows; the limit-based reducer collects 8 s after load, as Chrome
+    /// for Testing does (its field-trial configuration turns the flag on).
+    /// The work is the same; it lands while the page is still busy
+    /// instead of half a minute into idle. Listing it in
+    /// ``disabledFeatures`` restores V8's default.
+    static let limitBasedMemoryReducerFeature = "V8Flag_memory_reducer_limit_based"
+
     /// The features to pass to Chromium: ``enabledFeatures`` and
     /// ``disabledFeatures`` with the memory policy's and the services'. A
     /// feature the app names itself wins over their choice.
@@ -83,6 +94,7 @@ extension CefRuntime.Configuration {
         if savedFrames == .limited {
             policy.disabled.insert(CefRuntime.SavedFrames.scalableFeature)
         }
+        policy.enabled.insert(Self.limitBasedMemoryReducerFeature)
         return (
             enabledFeatures.union(policy.enabled.subtracting(disabledFeatures)),
             disabledFeatures.union(policy.disabled.subtracting(enabledFeatures))
