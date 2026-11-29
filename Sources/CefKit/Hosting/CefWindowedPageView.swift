@@ -174,9 +174,12 @@ public final class CefWindowedPageView: NSView {
         let lead = growthAhead()
         let size = CGSize(width: (bounds.width + lead.width).rounded(.up), height: (bounds.height + lead.height).rounded(.up))
         let frame = CGRect(x: 0, y: isFlipped ? 0 : bounds.height - size.height, width: size.width, height: size.height)
-        if lead != .zero, !wasGrowing { growthCover.cover(self, with: native) }
+        if lead != .zero, !wasGrowing, !growthCover.cover(self, with: native) {
+            startStretch(from: native.frame.size)
+        }
         if native.frame != frame { native.frame = frame }
         growthCover.layout(in: self)
+        applyStretch(to: native)
         if lead != .zero { settleAfterGrowth() }
     }
 
@@ -191,6 +194,51 @@ public final class CefWindowedPageView: NSView {
     static let growthLead: TimeInterval = 0.15
 
     private let growthCover = CefWindowedGrowthCover()
+
+    /// While a growth starts and Chromium's frame is not a surface the
+    /// cover can show (the remote Core Animation API presents it from the
+    /// GPU process): the size Chromium's view had at rest. Its frame keeps
+    /// that size's content at its top-left corner until frames at the new
+    /// size arrive, and the rest is the page's background color; for
+    /// ``CefWindowedGrowthCover/duration`` that corner is stretched over
+    /// the view, as the cover stretches the frame itself.
+    private var stretchRest: CGSize?
+    private var stretchGeneration = 0
+
+    private func startStretch(from rest: CGSize) {
+        guard rest.width > 0, rest.height > 0 else { return }
+        stretchRest = rest
+        stretchGeneration += 1
+        let generation = stretchGeneration
+        DispatchQueue.main.asyncAfter(deadline: .now() + CefWindowedGrowthCover.duration) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.stretchGeneration == generation else { return }
+                self.stretchRest = nil
+                if let native = self.page?.nativeView, native.superview === self { self.applyStretch(to: native) }
+            }
+        }
+    }
+
+    /// Scales Chromium's layers so its at-rest corner fills the view, its
+    /// top-left corner fixed; identity once the stretch ends.
+    private func applyStretch(to native: NSView) {
+        guard let layer = native.layer else { return }
+        var transform = CATransform3DIdentity
+        if let rest = stretchRest {
+            let scale = CGSize(width: max(bounds.width / rest.width, 1), height: max(bounds.height / rest.height, 1))
+            // The top-left corner in the layer's own coordinates.
+            let top = layer.isGeometryFlipped ? layer.bounds.minY : layer.bounds.maxY
+            let fixed = CGPoint(x: layer.bounds.minX, y: top)
+            transform = CATransform3DMakeTranslation(fixed.x, fixed.y, 0)
+            transform = CATransform3DScale(transform, scale.width, scale.height, 1)
+            transform = CATransform3DTranslate(transform, -fixed.x, -fixed.y, 0)
+        }
+        guard !CATransform3DEqualToTransform(layer.sublayerTransform, transform) else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.sublayerTransform = transform
+        CATransaction.commit()
+    }
 
     /// The view's size when last measured, for the rate it grows at.
     private var sizeSample: (size: CGSize, time: TimeInterval)?

@@ -916,7 +916,9 @@ Measured later the same day, same Mac and method; raw JSON in
   with CEF 158, SelfTest's `visibility` checks still fail on every
   windowed path (8 of 26: the windows show their background), so the
   difference stays; it is in where the memory is counted, not in how
-  much there is.
+  much there is. (Those checks' pictures were what failed, not the
+  screen: see
+  [Launch and the GPU process](#launch-and-the-gpu-process-like-with-like).)
 - **Launch.** Marks from `main` to the first page's load in the Browser
   example (median of 4 relaunches, ms after `open`): `main` 217, the
   application object 274, `cef_initialize` done 343, SwiftUI's launch
@@ -1379,6 +1381,157 @@ alike, fixed in `CefWindowedPageView`
 pages under `EnergyPolicy` draw at 30 frames a second in Low Power
 Mode or under thermal pressure, a reduction made before these changes
 and documented with the policy.
+
+### Launch and the GPU process, like with like
+
+Measured on 2026-11-29 on the same M2 (8 GB, macOS 27.2.1), CEF 158.0.6,
+against Chrome for Testing 158.0.8127.88, with Chromium's own message
+loop the default; raw JSON in
+[`Scripts/bench/results/2026-11-29-m2-8gb-launch-gpu.json`](../Scripts/bench/results/2026-11-29-m2-8gb-launch-gpu.json).
+Other work kept the one-minute load average between 1.9 and 9 during
+these runs; each figure says what it ran beside.
+
+**The launch figures had a cost of the script's own.** `bench.py`
+started the Browser example with `open --stdin <FIFO> --stdout <file>
+--stderr <file>`, which its `discard` command needs, and the other
+browsers with a plain `open -n -a`. Handing standard input and output to
+an app through `open` moves everything after it later. The same build,
+both ways, ten relaunches each, alternating with Chrome for Testing
+(load average 5.9 to 9.0):
+
+| Milliseconds after `open`, median | Through a FIFO | Plain `open` | Chrome for Testing |
+|---|---|---|---|
+| GPU process starts | 237 | 194 | 189 |
+| First renderer starts | 461 | 436 | 325 |
+| Navigation starts (`performance.timeOrigin`) | 451 | 427 | 343 |
+| Request sent | 504 | 472 | 479 |
+| First contentful paint | 589 | 564 | 583 |
+
+`bench.py` now starts every browser with a plain `open -n -a` for launch
+runs and quits the Browser example by its pid, as the others; the FIFO
+stays for the tab runs, which send commands. Launch by `bench.py`, two
+rounds of five each, the browsers one after the other (load average
+3.0 to 6.4 for the Browser example, 3.4 to 3.8 for Chrome for Testing):
+
+| | Before (the FIFO, [above](#chromiums-own-message-loop)) | Now | Chrome for Testing |
+|---|---|---|---|
+| First launch to first paint | 624 ms | 565 ms (491–643) | 570 ms (542–645) |
+| Relaunch to first paint | 593 ms | 506 ms (453–600) | 587 ms (559–654) |
+
+**Where the time goes.** In the first table: Chrome for Testing
+navigates 84 ms sooner, then waits about 135 ms for its request; the
+Browser example sends its request 45 ms after navigating, and its first
+paint follows its response sooner. Marks inside the Browser example
+(a timestamp written at each step, an experiment not kept; median of
+five relaunches, ms after `open`): `main` 118, `cef_initialize` called
+189, returned 258, `applicationWillFinishLaunching` 261,
+`applicationDidFinishLaunching` 344, the window asked of Chromium 379,
+its browser created 417, navigation 424. A 1 ms `sample` of the first
+second puts most of the 83 ms between the two launch notifications in
+SwiftUI building the main menu from the scene's commands
+(`AppKitMainMenuItem.updateMainMenu`, which also loads the Writing Tools
+framework for the Edit menu's text items) and AppKit showing the menu
+bar. Chrome for Testing navigates before `NSApplication` finishes
+launching (`applicationWillFinishLaunching` at 387 ms, after its
+navigation at 352 ms).
+
+Tried and not kept:
+
+- *Opening the first window before SwiftUI's launch*, right after
+  `cef_initialize`, with `cef_browser_host_create_browser_sync` (an
+  asynchronous create runs only once the run loop does, after SwiftUI's
+  launch): navigation at 362 against 402 ms and first paint 30 ms
+  sooner after `cef_initialize` (median of eight), but the window shows
+  with Chromium's own tab strip and toolbar before the app's views are
+  over them. The same at `applicationWillFinishLaunching` gained
+  nothing measurable: creating the browser synchronously takes about
+  90 ms of the main thread there.
+- *Linking the framework at launch is not what makes launch slow.* A
+  C program in an app bundle, launched with `open`, reaches `main` in
+  17 ms; linked to the framework, in 42 ms; loading it with `dlopen` in
+  `main`, as Chrome does, costs 33 ms there. The Browser example's
+  executable reaches `main` 46 to 67 ms after `open` when it stops
+  there (eight runs). Its main process and Chrome for Testing's load
+  about the same images (1,163 and 1,209). In full launches the time
+  before `main` varied from 45 to 190 ms; with arguments after `--args`
+  it was the longer in 13 of 14 runs, against 0 of 11 without, but
+  `applicationDidFinishLaunching` came no later (357 to 480 ms, against
+  270 to 650), so the time moved
+  rather than added up, which points at LaunchServices finishing the
+  launch, not at the executable. Chrome for Testing's GPU process
+  started 165 to 216 ms after `open`, the Browser example's 135 to
+  330 ms.
+
+**The GPU process.** With one tab, `footprint` counts 112 MiB against
+Chrome for Testing's 64 MiB. Region by region (`footprint -v`, one run
+each, 20 s after load):
+
+| GPU process, MiB | Swap chain (three 2400 × 2058 IOSurfaces) | Other IOSurfaces (tiles, Chromium's UI) | PartitionAlloc and Metal (`App-Specific Tag 14`) | Total |
+|---|---|---|---|---|
+| Browser example, 1 tab | 56.5 | 29.5 | 12 | 112 |
+| Chrome for Testing, 1 tab | 0 of 56.5 | 30 | 21 | 65 |
+| Browser example, 10 tabs | 56.5 | 105.5 | 17 | 200 |
+| Chrome for Testing, 10 tabs | 0 of 56.5 | 118 | 19 | 158 |
+
+Both have the same three swap-chain surfaces, the window's size at 2×.
+Chrome for Testing's are mapped in its GPU process but not resident
+there (`vmmap`: 86.1 MiB of IOSurface mapped, 29.5 MiB resident), because
+it presents through the remote Core Animation API, which CefKit turned
+off; the same surfaces then counted against the GPU process. Everything
+else is the same or smaller in the Browser example: its tiles and
+Chromium's UI take 12 MiB less with 10 tabs.
+
+**The remote Core Animation API works.** CefKit had turned it off
+because pictures of the app's own windows showed no page with it on. A
+picture a process takes of its own window leaves out what another
+process draws into it; `screencapture -l` of the same window, from a
+process of its own, shows the page, as it does for Chrome for Testing
+([Presenting pages](architecture.md#presenting-pages)). With SelfTest's
+`visibility` group looking through ScreenCaptureKit, all 18 checks pass
+with the feature on and with it off. Stamping the executables with the
+SDK they were built against (`cef bundle` records the deployment target
+in its place, as SwiftPM's Swift Build backend links them; `swiftc`
+alone records the SDK) changed nothing here, so `cef bundle` is
+unchanged. CefKit now leaves the feature at Chromium's default, on.
+With one tab the Browser example's GPU process then counts 53 MiB,
+against Chrome for Testing's 63.
+
+`ux.py`, three runs of each, alternating, load average 2.4 to 4.7 (the
+same build; *off* passes `--disable-features=RemoteCoreAnimationAPI`):
+
+| | On | Off | Chrome for Testing |
+|---|---|---|---|
+| Browser process CPU, % of a core | 22.1 (21.9–22.4) | 22.5 (22.3–23.0) | 16.7 (16.3–16.8) |
+| All processes CPU, % | 34.4 (34.4–35.1) | 35.5 (35.3–35.9) | 34.2 (33.6–34.6) |
+| Browser process wake-ups a second | 49.7 (49.0–55.8) | 39.9 (38.9–41.6) | 29.6 (27.6–36.0) |
+| Frame interval, 99th percentile: page, scrolling, resizing, ms | 18.6, 18.7, 18.6 | 18.5, 18.7, 18.3 | 16.8, 16.8, 16.8 |
+| Frames dropped (5 s, scrolling, resizing) | 0, 0, 0 | 0, 0, 0 | 0, 0, 0 |
+| `setTimeout(16)` late, median, ms | 2.1 | 2.0 | 2.1 |
+| Key press round trip, median / 95th, ms | 1.6 / 5.6 | 1.4 / 4.3 | 1.3 / 3.9 |
+| Key press to the frame showing it, median / 95th, ms | 0.7 / 1.2 | 0.6 / 1.1 | 0.6 / 1.1 |
+
+Frames are paced the same either way, so the 99th percentile's 1.8 ms
+above Chrome's does not come from presenting through the browser
+process. The browser process wakes about 10 times a second more with
+the feature on, for less CPU; the key press's 95th percentile is within
+the runs' spread (4.9 to 8.2 ms on, 4.3 to 5.2 off).
+
+Memory by `bench.py`, median and range of two runs (load average 1.7
+to 6.5): the Browser example with the remote Core Animation API off (as
+before) and on (now). In one of Chrome for Testing's two 10-tab runs only
+6 tabs loaded after three tries, so its 10-tab figures are the one
+complete run and, in brackets, the `footprint -v` run above:
+
+| | Browser example, off | Browser example, on | Chrome for Testing |
+|---|---|---|---|
+| 1 tab | 288 MiB (288–291), GPU process 111 MiB | 228 MiB, GPU process 53 MiB | 283 MiB (278–288), GPU process 63 MiB |
+| 10 tabs | 701 MiB (700–702), GPU process 200 MiB | 627 MiB (624–629), GPU process 140 MiB | 833 MiB (709), GPU process 143 MiB (158) |
+| 10 tabs, background tabs discarded | 324 MiB (310–337) | 255 MiB (251–259) | 701 MiB |
+| 16 tabs | 922 MiB (903–941), GPU process 207 MiB | 842 MiB (841–843), GPU process 148 MiB | 1,096 MiB (1,073–1,118), GPU process 170 MiB (154–186) |
+| 16 tabs, background tabs discarded | 357 MiB (354–360) | 282 MiB (272–292) | 921 MiB (919–922) |
+
+Launch above was measured with the feature off, and not again with it
+on.
 
 ## Locale packs, SwiftShader and component updates
 

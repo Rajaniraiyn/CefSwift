@@ -1,6 +1,7 @@
 import AppKit
 import CefKit
 import CefSwiftUI
+import OwnWindowCapture
 
 /// `ux`: what a person sees of a windowed page, for comparing a setting
 /// against its absence: animation-frame pacing, timer lateness, a click's
@@ -152,6 +153,7 @@ extension Benchmarks {
                 let colour = colours[next]
                 _ = try? await pages[next].evaluateJavaScript("window.__shown = 0")
                 let pictures = UXPictureWatch(window: CGWindowID(window.windowNumber), view: views[next], colour: colour)
+                await pictures.start()
                 views[shown].isHidden = true
                 let switched = Date().timeIntervalSince1970 * 1000
                 views[next].isHidden = false
@@ -178,11 +180,17 @@ extension Benchmarks {
     }
 }
 
-/// Pictures of a window until a view's centre shows a colour.
+/// Frames of a window until a view's centre shows a colour.
 final class UXPictureWatch: @unchecked Sendable {
     private let window: CGWindowID
     private let point: (x: Int, y: Int)
     private let colour: (Int, Int, Int)
+    private let lock = NSLock()
+    private var film: OwnWindowCapture.Film?
+    private var armed: TimeInterval?
+    private var others = 0
+    private var whites = 0
+    private var shownAt: TimeInterval?
 
     @MainActor
     init(window: CGWindowID, view: NSView, colour: (Int, Int, Int)) {
@@ -194,27 +202,37 @@ final class UXPictureWatch: @unchecked Sendable {
         self.colour = colour
     }
 
-    /// Milliseconds until the colour showed, and pictures before that.
-    func waitForColour(timeout: TimeInterval) async -> (milliseconds: Double, otherPictures: Int, whitePictures: Int) {
-        let window = window, point = point, colour = colour
-        return await withCheckedContinuation { continuation in
-            Thread.detachNewThread {
-                let start = ProcessInfo.processInfo.systemUptime
-                var others = 0
-                var whites = 0
-                while ProcessInfo.processInfo.systemUptime - start < timeout {
-                    if let pixel = ResizeEdgeCapture.pixel(of: window, x: point.x, y: point.y) {
-                        // Colour management moves values a little.
-                        if abs(pixel.0 - colour.0) < 40 && abs(pixel.1 - colour.1) < 40 && abs(pixel.2 - colour.2) < 40 {
-                            continuation.resume(returning: ((ProcessInfo.processInfo.systemUptime - start) * 1000, others, whites))
-                            return
-                        }
-                        others += 1
-                        if pixel.0 > 235 && pixel.1 > 235 && pixel.2 > 235 { whites += 1 }
-                    }
+    /// Starts filming the window; frames count once ``waitForColour(timeout:)``
+    /// begins.
+    func start() async {
+        let point = point, colour = colour
+        film = try? await OwnWindowCapture.Film.start(windowNumber: Int(window)) { [self] image in
+            guard let pixel = ResizeEdgeCapture.pixel(of: image, x: point.x, y: point.y) else { return }
+            let now = ProcessInfo.processInfo.systemUptime
+            lock.withLock {
+                guard armed != nil, shownAt == nil else { return }
+                // Colour management moves values a little.
+                if abs(pixel.0 - colour.0) < 40 && abs(pixel.1 - colour.1) < 40 && abs(pixel.2 - colour.2) < 40 {
+                    shownAt = now
+                } else {
+                    others += 1
+                    if pixel.0 > 235 && pixel.1 > 235 && pixel.2 > 235 { whites += 1 }
                 }
-                continuation.resume(returning: (timeout * 1000, others, whites))
             }
+        }
+    }
+
+    /// Milliseconds until the colour showed, and frames before that.
+    func waitForColour(timeout: TimeInterval) async -> (milliseconds: Double, otherPictures: Int, whitePictures: Int) {
+        let start = ProcessInfo.processInfo.systemUptime
+        lock.withLock { armed = start }
+        while ProcessInfo.processInfo.systemUptime - start < timeout, lock.withLock({ shownAt == nil }) {
+            try? await Task.sleep(for: .milliseconds(2))
+        }
+        await film?.stop()
+        film = nil
+        return lock.withLock {
+            (((shownAt ?? start + timeout) - start) * 1000, others, whites)
         }
     }
 }

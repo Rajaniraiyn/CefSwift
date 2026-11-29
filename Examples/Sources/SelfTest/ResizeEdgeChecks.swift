@@ -1,6 +1,7 @@
 import AppKit
 import CefKit
 import CefSwiftUI
+import OwnWindowCapture
 import SwiftUI
 
 /// What the window server shows of a page while SwiftUI animates its size:
@@ -9,9 +10,10 @@ import SwiftUI
 ///
 /// A green page sits on a blue backdrop. While a spring grows and shrinks
 /// the page's frame, anchored at its top-left corner and then at its
-/// bottom-right one, a thread of its own takes pictures of the test's
-/// window (no screen-recording permission needed) as fast as it can, about
-/// 60 a second, and reads a row and a column through the page. White
+/// bottom-right one, every frame the screen shows of the test's window
+/// (`OwnWindowCapture.Film`: ScreenCaptureKit, at the display's rate;
+/// Screen Recording permission, or the check skips) is read along a row
+/// and a column through the page. White
 /// between the green page and the blue backdrop is the page's canvas
 /// where its frame does not reach: before `CefWindowedPageView` sized
 /// Chromium's view ahead of a growing view, a windowed page showed such
@@ -38,7 +40,7 @@ extension SelfTest {
                     if let more = await stage.measure() { tally.add(more) }
                 }
                 guard tally.pictures > 0 else {
-                    skip(name, because: "the window server gives no picture of this process's window here", .environment)
+                    skip(name, because: OwnWindowCapture.unavailableReason ?? "no picture of the window", .environment)
                     continue
                 }
                 let title = "\(name): no white bar along an edge on any picture taken during a spring resize"
@@ -163,7 +165,7 @@ final class ResizeEdgeStage {
         let row = Int((titleBar + fromTop) * scale)
         let column = Int(fromLeft * scale)
         let capture = ResizeEdgeCapture(window: number, row: row, column: column)
-        capture.start()
+        guard await capture.start() else { return nil }
         for _ in 0..<2 {
             withAnimation(.spring(duration: 0.5, bounce: 0.2)) { model.large.toggle() }
             try? await Task.sleep(for: .milliseconds(750))
@@ -191,17 +193,16 @@ private struct ResizeEdgeView<Page: View>: View {
     }
 }
 
-/// Pictures of a window on a thread of their own, so that taking them does
-/// not hold the main thread that drives the animation.
+/// Every frame the screen showed of a window while it runs, from
+/// ``OwnWindowCapture/Film`` on a queue of its own, so that taking them
+/// does not hold the main thread that drives the animation.
 final class ResizeEdgeCapture: @unchecked Sendable {
     private let window: CGWindowID
     private let row: Int
     private let column: Int
     private let lock = NSLock()
-    private var running = true
     private var tally = ResizeEdgeTally()
-    private var thread: Thread?
-    private let done = DispatchSemaphore(value: 0)
+    private var film: OwnWindowCapture.Film?
 
     init(window: CGWindowID, row: Int, column: Int) {
         self.window = window
@@ -209,38 +210,25 @@ final class ResizeEdgeCapture: @unchecked Sendable {
         self.column = column
     }
 
-    func start() {
-        let thread = Thread { [self] in
-            while lock.withLock({ running }) {
-                autoreleasepool {
-                    guard let image = Self.picture(of: window) else { return }
-                    let result = Self.read(image, row: row, column: column)
-                    lock.withLock { tally.add(result) }
-                }
-            }
-            done.signal()
+    /// Starts filming; false when no picture of the window can be taken.
+    func start() async -> Bool {
+        let row = row, column = column
+        film = try? await OwnWindowCapture.Film.start(windowNumber: Int(window)) { [self] image in
+            let result = Self.read(image, row: row, column: column)
+            lock.withLock { tally.add(result) }
         }
-        thread.qualityOfService = .userInitiated
-        self.thread = thread
-        thread.start()
+        return film != nil
     }
 
     func stop() async -> ResizeEdgeTally {
-        lock.withLock { running = false }
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            DispatchQueue.global().async { [done] in
-                done.wait()
-                continuation.resume()
-            }
-        }
+        await film?.stop()
+        film = nil
         return lock.withLock { tally }
     }
 
-    private typealias CreateImage = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
-
-    /// One pixel of a picture of `window`, top-left origin, in pixels.
-    static func pixel(of window: CGWindowID, x: Int, y: Int) -> (Int, Int, Int)? {
-        guard let image = picture(of: window), x >= 0, y >= 0, x < image.width, y < image.height,
+    /// One pixel of `image`, top-left origin, in pixels.
+    static func pixel(of image: CGImage, x: Int, y: Int) -> (Int, Int, Int)? {
+        guard x >= 0, y >= 0, x < image.width, y < image.height,
               let crop = image.cropping(to: CGRect(x: x, y: y, width: 1, height: 1))
         else { return nil }
         var data = [UInt8](repeating: 0, count: 4)
@@ -250,14 +238,6 @@ final class ResizeEdgeCapture: @unchecked Sendable {
         else { return nil }
         context.draw(crop, in: CGRect(x: 0, y: 0, width: 1, height: 1))
         return (Int(data[0]), Int(data[1]), Int(data[2]))
-    }
-
-    /// `CGWindowListCreateImage`, which the macOS 15 SDK keeps from Swift.
-    static func picture(of window: CGWindowID) -> CGImage? {
-        guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return nil }
-        let create = unsafeBitCast(symbol, to: CreateImage.self)
-        // kCGWindowListOptionIncludingWindow, kCGWindowImageBoundsIgnoreFraming
-        return create(.null, 1 << 3, window, 1 << 0)?.takeRetainedValue()
     }
 
     private enum Colour { case page, backdrop, white, other }
