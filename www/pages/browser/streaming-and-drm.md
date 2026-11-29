@@ -21,3 +21,5 @@ and FairPlay test streams.
 <!-- section docs/design-notes.md#system-video-decoders-measured-not-built -->
 
 <!-- section docs/design-notes.md#the-re-encoding-route -->
+
+<!-- section docs/design-notes.md#fairplay-video-designed-not-built -->
