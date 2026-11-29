@@ -301,7 +301,7 @@ struct SystemMediaPages: CefSchemeHandler {
           const buf = new Float32Array(8192), spectrum = new Float32Array(4096); let peak = 0, mark = null; const peaks = new Array(channels).fill(0);
           for (let i = 0; i < seconds * 10; i++) {
             await wait(100);
-    if (i === 4) mark = [a.currentTime, performance.now()];
+            if (i === 4) mark = [a.currentTime, performance.now()];
             analysers.forEach((an, c) => {
               an.getFloatTimeDomainData(buf); let e = 0; for (const v of buf) e += v * v; peak = Math.max(peak, Math.sqrt(e / buf.length));
               an.getFloatFrequencyData(spectrum); let best = 0; for (let k = 1; k < spectrum.length; k++) if (spectrum[k] > spectrum[best]) best = k;
@@ -309,7 +309,7 @@ struct SystemMediaPages: CefSchemeHandler {
             });
           }
           const rate = mark ? (a.currentTime - mark[0]) / ((performance.now() - mark[1]) / 1000) : 0;
-  return { advanced: a.currentTime - start, wall: (performance.now() - t0) / 1000, rate, rms: peak, frequencies: peaks, ctx };
+          return { advanced: a.currentTime - start, wall: (performance.now() - t0) / 1000, rate, rms: peak, frequencies: peaks, ctx };
         }
         async function appendAll(sb, parts) {
           for (const p of parts) await new Promise((res, rej) => {
