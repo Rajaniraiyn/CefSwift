@@ -460,6 +460,18 @@ jobs:
       DEVELOPER_DIR: /Library/Developer/CommandLineTools
       APPS: ${{ matrix.apps }}
     steps:
+      # A part starts about a minute after its runner booted, and there the
+      # first crash report takes 20 to 30 s to write (the next ones well
+      # under a second); a renderer that crashes meanwhile, as the service
+      # host checks crash one, leaves its next host unanswered for as long
+      # (run 46280666548: reports at 19 s and 29 s, both checks timed out
+      # at 15 s). So a throwaway process crashes first, while the bundles
+      # download, and SelfTest starts once its report is written.
+      - name: Start the crash reporter
+        run: |
+          touch "$RUNNER_TEMP/crash-marker"
+          python3 -c 'import ctypes; ctypes.string_at(0)' || true
+
       # For Scripts/measure-footprint.py.
       - uses: actions/checkout@v4
 
@@ -474,6 +486,23 @@ jobs:
           tar -xzf "$RUNNER_TEMP/bundles/selftest.tgz" -C Examples/dist
           if [ "$APPS" = true ]; then tar -xzf "$RUNNER_TEMP/bundles/apps.tgz" -C Examples/dist; fi
           rm -r "$RUNNER_TEMP/bundles"
+
+      # The throwaway crash's report, removed so that the diagnostics hold
+      # SelfTest's only.
+      - name: Wait for the crash reporter
+        run: |
+          start=$SECONDS
+          while [ $((SECONDS - start)) -lt 120 ]; do
+            report="$(find "$HOME/Library/Logs/DiagnosticReports" -name '*.ips' \
+              -newer "$RUNNER_TEMP/crash-marker" 2>/dev/null | head -1)"
+            if [ -n "$report" ]; then
+              echo "The crash report came $((SECONDS - start)) s after the bundles were unpacked."
+              rm "$report"
+              exit 0
+            fi
+            sleep 0.5
+          done
+          echo "::warning::No crash report in 120 s; SelfTest starts anyway."
 
       # Runs this part's groups, each in a process of its own; the app exits
       # with the number of failed checks. SELFTEST_STRICT makes a skip for a
