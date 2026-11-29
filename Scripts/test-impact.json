@@ -38,6 +38,7 @@
     "Scripts/check-doc-samples.py",
     "Scripts/update-cef.py",
     "Scripts/generate-bindings.py",
+    "Scripts/generate-media-shim.py",
     "Scripts/measure-footprint.py",
     "Scripts/measure-services.py",
     "Scripts/check-xcode-example.sh",
@@ -94,6 +95,7 @@
     "surfaces": [],
     "relaunch": [],
     "protectedMedia": [],
+    "systemMedia": [],
     "systemEngine": [
       "Examples/Sources/SystemEngine/*"
     ],
