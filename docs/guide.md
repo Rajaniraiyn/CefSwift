@@ -4524,7 +4524,10 @@ with `dlopen` ([bundling](bundling.md#xcode)).
 Every configuration also turns off Chromium's sampling profiler
 (`--disable-stack-profiler`), which builds without Google Chrome's
 branding run in the browser and some helpers for metrics that CEF never
-uploads.
+uploads, and turns on V8's limit-based memory reducer
+(`V8Flag_memory_reducer_limit_based`), which collects a page's heap 8 s
+after it loads instead of half a minute later, as Chrome for Testing
+does. List either feature in `disabledFeatures` to undo it.
 
 ### Process policy
 
@@ -4567,9 +4570,9 @@ in the background keeps its memory until it is discarded.
 measure the Browser example beside Chrome and Helium on an 8 GB M2; there:
 
 - **Discard background tabs.** It is the one setting that changes the
-  figure by more than a few percent: with 10 tabs, 756 MiB becomes
-  359 MiB once `discard()` has freed the 9 background tabs, and with 16
-  tabs, 986 MiB becomes 374 MiB, about 41 MiB a tab. Discard after a
+  figure by more than a few percent: with 10 tabs, 691 MiB becomes
+  356 MiB once `discard()` has freed the 9 background tabs, and with 16
+  tabs, 919 MiB becomes 376 MiB, about 36 MiB a tab. Discard after a
   while hidden and when macOS reports memory pressure, as the Browser
   example's Memory Saver does ([Discarding pages](#discarding-pages));
   background tabs of Chromium's tabbed windows (`CefChromeWindow`) are
@@ -4582,11 +4585,11 @@ measure the Browser example beside Chrome and Helium on an 8 GB M2; there:
   `.minimal` 20 MiB and two processes with 1 tab, 45 MiB with 10
   ([Process policy](#process-policy) lists what each costs). Launch time
   did not change measurably.
-- **Idle CPU** grows with tabs: 0.7 % of one core with 1 tab, 4.6 % with
-  16, most of it each renderer's garbage collection half a minute after
-  its page loaded, against 1.2 % for Chrome with 16. Keep
-  `energyPolicy.idleMessageLoopInterval` at its default: 30 looks a
-  second instead cost the idle browser process about 0.5 % of a core.
+- **Idle CPU** with pages that run no timers: 0.5 % of one core with
+  1 tab, 0.9 % with 16, against 1.2 % for Chrome with 16; most of it is
+  the browser process. Keep `energyPolicy.idleMessageLoopInterval` at
+  its default: 30 looks a second instead cost the idle browser process
+  about 0.5 % of a core.
 
 ## Known limits
 
