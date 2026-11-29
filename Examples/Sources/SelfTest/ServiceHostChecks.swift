@@ -23,10 +23,19 @@ extension SelfTest {
         }
         if !saved { print("     Chromium did not save the Bookmarks file") }
 
+        // One renderer each, which takes a moment to exit once its host
+        // closes; other pages' renderers stay.
+        let remaining = rendererCount() - profile.runningServiceHosts.count
         profile.stopServiceHosts()
         _ = await waitUntil { profile.runningServiceHosts.isEmpty }
-        // Closed renderers take a moment to exit.
-        _ = await waitUntil(timeout: .seconds(5)) { rendererCount() == 0 }
+        _ = await waitUntil(timeout: .seconds(5)) { rendererCount() <= max(remaining, 0) }
+        // And any other closing page's: the count holds still.
+        var last = rendererCount(), steadySince = ContinuousClock.now
+        _ = await waitUntil(timeout: .seconds(5)) {
+            let count = rendererCount()
+            if count != last { last = count; steadySince = .now }
+            return ContinuousClock.now - steadySince >= .milliseconds(400)
+        }
         let before = rendererCount()
 
         var hostsAfterReading: [String] = []
