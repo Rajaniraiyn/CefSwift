@@ -7,7 +7,7 @@ no fork to rebase, no Electron.
 [![Swift 6](https://img.shields.io/badge/Swift-6-F05138)](https://swift.org)
 [![macOS 14+](https://img.shields.io/badge/macOS-14%2B-000000)](#requirements)
 [![SwiftPM](https://img.shields.io/badge/SwiftPM-compatible-F05138)](#quick-start)
-[![License: BSD-3-Clause](https://img.shields.io/badge/License-BSD--3--Clause-blue)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
 
 CefSwift is a Swift and SwiftUI binding for the official prebuilt
 [Chromium Embedded Framework](https://github.com/chromiumembedded/cef)
@@ -356,4 +356,4 @@ The site, https://rajaniraiyn.dev/cefswift/, is built from these files:
 
 ## License
 
-BSD 3-Clause, the same as CEF. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). CEF and Chromium keep their own licenses.
