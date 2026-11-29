@@ -55,6 +55,16 @@ import Testing
         #expect(AddressBar.summary(of: URL(string: "file:///tmp/page.html"), title: "Page") == "file:///tmp/page.html")
     }
 
+    /// A web page's title is not read, so the field does not depend on it.
+    @Test func aWebPagesTitleIsNotRead() {
+        var reads = 0
+        func title() -> String { reads += 1; return "Changing" }
+        #expect(AddressBar.summary(of: URL(string: "https://swift.org/"), title: title()) == "swift.org")
+        #expect(reads == 0)
+        #expect(AddressBar.summary(of: URL(string: "chrome://settings/"), title: title()) == "Changing")
+        #expect(reads == 1)
+    }
+
     @Test func internalPagesShowTheirTitle() {
         #expect(AddressBar.summary(of: URL(string: "chrome://settings/"), title: "Settings") == "Settings")
         #expect(AddressBar.summary(of: URL(string: "browser://playground/"), title: "") == "browser://playground/")
