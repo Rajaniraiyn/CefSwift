@@ -221,29 +221,25 @@ struct DistributionSettings: Sendable {
 
         // 2. The app's own entitlements file.
         if let file = appEntitlementsFile {
-            // Name a restricted entitlement on an ad hoc signature before a
-            // variable in it fails to expand.
-            if !identity.kind.hasAppleTeam,
-               let key = file.plist.keys.sorted().first(where: { Entitlements.isRestricted($0) && file.plist[$0]?.isGranting == true }) {
-                throw BundlingError(
+            func needsAppleTeam(_ key: String) -> BundlingError {
+                BundlingError(
                     "\(file.source) has the restricted entitlement \(key), which needs a provisioning " +
                     "profile and an Apple team signature, but the bundle is signed " +
                     "\(identity.kind.displayName). macOS (AMFI) would kill the app at launch. Sign with " +
                     "an Apple Development or Developer ID identity and set provisioningProfile, or remove " +
                     "\(key) for local builds.")
             }
+            // Name a restricted entitlement on an ad hoc signature before a
+            // variable in it fails to expand.
+            if !identity.kind.hasAppleTeam,
+               let key = file.plist.keys.sorted().first(where: { Entitlements.isRestricted($0) && file.plist[$0]?.isGranting == true }) {
+                throw needsAppleTeam(key)
+            }
             let expanded = try Entitlements.expand(
                 file.plist, teamIdentifier: team, bundleIdentifier: bundleIdentifier, source: file.source)
             for (key, value) in expanded.sorted(by: { $0.key < $1.key })
             where Entitlements.isRestricted(key) && value.isGranting && !signerManagesProfile {
-                if !identity.kind.hasAppleTeam {
-                    throw BundlingError(
-                        "\(file.source) has the restricted entitlement \(key), which needs a provisioning " +
-                        "profile and an Apple team signature, but the bundle is signed " +
-                        "\(identity.kind.displayName). macOS (AMFI) would kill the app at launch. Sign with " +
-                        "an Apple Development or Developer ID identity and set provisioningProfile, or remove " +
-                        "\(key) for local builds.")
-                }
+                if !identity.kind.hasAppleTeam { throw needsAppleTeam(key) }
                 guard let profile else {
                     throw BundlingError(
                         "\(file.source) has the restricted entitlement \(key), which a provisioning profile " +

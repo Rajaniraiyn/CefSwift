@@ -4,9 +4,9 @@ description: "Add CefSwift to a SwiftPM package (Command Line Tools only) or an 
 ---
 
 An app that embeds Chromium is an app bundle with Chromium's framework and
-five helper apps inside. Three tracks build it, as equal choices; all run
-the same `cefswift` tool to add the framework and helpers, sign them and
-check the result, so the bundles are the same:
+five helper apps inside. Three tracks build it, as equal choices. All
+run the same `cefswift` tool to add the framework and helpers, sign them
+and check the result, so the bundles are the same:
 
 | Track | Needs | Build |
 |---|---|---|
@@ -32,9 +32,9 @@ Gallery: [`ObservableStateDemo`](https://github.com/Rajaniraiyn/CefSwift/blob/ma
 
 ## From a template
 
-A new app, from nothing, in two commands: the first creates the package
-(`--template app` for an app shell of web pages, `minimal` for one web
-view, `--xcode` for an Xcode project too), the second builds and opens it.
+Two commands: the first creates a browser package (`--template app` for
+an app shell of web pages, `minimal` for one web view, `--xcode` for an
+Xcode project too), the second builds and opens it.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Rajaniraiyn/CefSwift/main/Scripts/new-app.sh \

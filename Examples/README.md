@@ -1,10 +1,10 @@
 # Examples
 
 Five apps built on CefSwift (Browser, Gallery, Minimal, Compat, SelfTest),
-the Browser's WebKit library (`SystemEngine`) and an Xcode project, in a
-package of their own that depends on the checkout above it, and a Sparkle
-example in a package of its own ([SparkleUpdates](#sparkleupdates)). They need
-macOS 15. Bundle and run one from the repository root:
+the Browser's WebKit library (`SystemEngine`) and an Xcode project share a
+package that depends on the checkout above it. A Sparkle example has a
+package of its own ([SparkleUpdates](#sparkleupdates)). They need macOS 15.
+Bundle and run one from the repository root:
 
 ```sh
 swift package --package-path Examples \
@@ -302,6 +302,7 @@ Examples/dist/Browser.app/Contents/MacOS/Browser -private YES -addressBarText sw
 | `-showPageInfo YES` | Opens the page info of the first secure page shown. |
 | `-cacheDirectory <path>` | Keeps Chromium's data there instead of in Application Support. |
 | `-processPolicy onDemand\|minimal` | Chooses a `CefRuntime.ProcessPolicy` instead of the `.chrome` preset's `.automatic`. |
+| `-messageLoop external` | Runs Chromium's work through CEF's external message pump instead of Chromium's own loop, for measuring it. |
 
 Minimal and Browser also take `-benchmark YES`: the app prints
 `cefswift-benchmark loaded <seconds since 1970>` when its first page

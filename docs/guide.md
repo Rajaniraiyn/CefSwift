@@ -1390,32 +1390,32 @@ CefRuntime.shared.energyPolicy = CefRuntime.EnergyPolicy(reducedOffscreenFrameRa
 Windowed and Chrome-style pages draw at the display's rate in any
 case.
 
-The policy also sets how often CefKit runs Chromium's main-thread loop
-while Chromium is idle. CEF reports the work other threads and processes
-post, but not the timers Chromium's main thread sets for itself, so CefKit
-looks for due work on its own: 30 times a second for a quarter of a
-second after each request, then every `idleMessageLoopInterval` (250 ms
-by default) until the next one. A timer of Chromium's main thread that
-comes due while it is idle runs up to that much late; input, pages and
-the network are not delayed. `nil` keeps 30 times a second throughout:
+Chromium's main-thread work runs in your app's run loop through
+Chromium's own message loop, as in Chrome: Chromium wakes the main thread
+when work arrives or one of its timers is due, and not otherwise, also
+during menus, window drags and modal sessions. Start the runtime before
+the app's run loop (`CefSwiftApp` does; an AppKit app calls
+`CefRuntime.shared.initialize(configuration:)` in `main`, before
+`NSApp.run()`), and `-[NSApplication stop:]` ends `run()` as usual. A
+runtime started later, from inside a running app, still works, but its
+app's outermost loop no longer ends with `stop:`.
 
-```swift
-CefRuntime.shared.energyPolicy.idleMessageLoopInterval = nil
-```
-
-That loop is CEF's external message pump. `Configuration.messageLoop =
-.chromium` runs Chromium's own loop instead, as Chrome does: Chromium
-wakes the main thread when each task is due, so nothing polls and the
-interval above does not apply. CefKit starts it inside the app's run
-loop once that is running, and quitting works as before. It is off by
-default; in the Browser example with 16 pages changing their titles 20
-times a second it took the browser process from 38 to 23 % of a core,
-with input latency unchanged
-([design notes](design-notes.md#chromiums-own-message-loop)):
+`Configuration.messageLoop = .external` uses CEF's external message pump
+instead, which an app whose run loop CefKit must not wrap can choose. It
+polls: each call waits up to 10 ms for work due within that time, and
+since CEF does not report the timers Chromium's main thread sets for
+itself, CefKit also looks for due work on its own, 30 times a second for
+a quarter of a second after each request, then every
+`energyPolicy.idleMessageLoopInterval` (250 ms), so such a timer can run
+that late. In the Browser example with 16 tabs that keep changing their
+titles, the browser process took about 35 % of a core with it, against
+22 % with Chromium's loop; idle, 0.7 % against 0.4 %
+([design notes](design-notes.md#chromes-arrangement-in-swiftui)):
 
 ```swift
 var configuration = CefRuntime.Configuration()
-configuration.messageLoop = .chromium
+configuration.messageLoop = .external
+CefRuntime.shared.energyPolicy.idleMessageLoopInterval = nil  // look 30 times a second
 ```
 
 ## Processes
@@ -2998,12 +2998,9 @@ thread, like `decide`.
 
 The status and headers cannot change: CEF filters a response's body as it
 streams, but hands the response's headers to the embedder read-only
-(`get_resource_response_filter`, `on_resource_response`). Rewriting them
-would mean answering the request with the app's own resource handler
-that fetches it again, outside Chromium's network loader, so that CORS,
-the HTTP cache and service workers would see the app's response rather
-than the site's; CefKit does not do that. What a rewrite costs is in the
-[design notes](design-notes.md#rewriting-response-bodies).
+(`get_resource_response_filter`, `on_resource_response`). The
+[design notes](design-notes.md#rewriting-response-bodies) cover the route
+around that, which CefKit does not take, and what a rewrite costs.
 
 Chromium waits for the answer on its IO thread, so the closure runs
 there, isolated to `CefIOActor`, and must be fast. State it keeps on
@@ -3437,8 +3434,8 @@ reads history when the menu bar opens, so at launch it starts no host.
 
 ### Zoom levels, search engines, browsing data and passwords
 
-CefChromium also reaches what Chromium's settings pages change, for a
-browser's own settings screens:
+For a browser's own settings screens, CefChromium also reaches what
+Chromium's settings pages change:
 
 ```swift
 let profile = CefProfile.default
@@ -4023,8 +4020,8 @@ for await event in page.devTools.events(RequestWillBeSent.self) {
 ```
 
 A typed command's parameters are encoded once into the message, and its
-result is decoded straight from the reply's bytes, as `send(_:_:as:)`'s
-now is: there is no `CefJSON` tree in between. A typed event stream
+result is decoded straight from the reply's bytes, as with
+`send(_:_:as:)`, with no `CefJSON` tree in between. A typed event stream
 decodes each event from Chromium's buffer the same way, and an event
 that does not decode is dropped and logged. The saving is small next to
 what Chromium does: decoding a reply holding a 4 MB image took 14.8 ms
@@ -4157,10 +4154,10 @@ identifier step and presses Next.
 No host got the "may not be secure" page at the identifier step. After
 six tries in ten minutes from one address, Google asked every host for a
 CAPTCHA ("Type the text you hear or see"), as it does for any browser
-that signs in repeatedly. Without an account, the measurement stops
-before the password step, where Google can still refuse a browser; it
-was not reached. Not measured, but each changes what the sign-in page
-sees and so could change Google's answer:
+that signs in repeatedly. Without an account the measurement stops
+before the password step, where Google can still refuse a browser. Not
+measured, but each changes what the sign-in page sees and so could
+change Google's answer:
 
 - A `.custom` user agent, which drops the client hints' versions, or one
   that names another browser than the one running.
@@ -4659,13 +4656,12 @@ whose own player stays empty. Other origins see none of it.
 
 CefSwift has no updater of its own and does not depend on one.
 [Sparkle 2](https://sparkle-project.org) updates a CefSwift app as it does
-any Mac app; what is particular to one is its size (Chromium's framework
-is most of the app), the helper apps and Sparkle's own helpers that must
-all carry the app's signature, and notarization. The SparkleUpdates
-example (`Examples/SparkleUpdates`, a package of its own) is a complete
-one: one window, Check for Updates… in the app menu, and `demo.sh`, which
-builds 1.0 and 1.1, makes the appcast and installs the update from a local
-server.
+any Mac app. What differs is the size (Chromium's framework is most of the
+app), the helper apps and Sparkle's own helpers, which must all carry the
+app's signature, and notarization. The SparkleUpdates example
+(`Examples/SparkleUpdates`, a package of its own) has one window, Check
+for Updates… in the app menu, and `demo.sh`, which builds 1.0 and 1.1,
+makes the appcast and installs the update from a local server.
 
 **Add Sparkle** to the app's target, and give the bundle a feed and the
 public half of an EdDSA key in cefapp.json's `infoPlist`:
@@ -4757,10 +4753,10 @@ with the Command Line Tools and signed ad hoc: 1.0 reads the appcast from
 `127.0.0.1`, downloads the delta, verifies its EdDSA signature, installs
 1.1 in place and relaunches it, about 5 seconds after launch, and the
 installed app's signature verifies. Without `--unattended`, App menu ›
-Check for Updates… offers 1.1 in Sparkle's own window. Two things in it are
-for a local run only. The feed is plain HTTP, which the demo allows with
+Check for Updates… offers 1.1 in Sparkle's own window. Two things are for
+a local run only. The feed is plain HTTP, which the demo allows with
 `NSAllowsLocalNetworking` in its Info.plist overlay; a real feed is HTTPS.
-And the builds are signed ad hoc, so each has a signature of its own:
+The builds are signed ad hoc, so each has a signature of its own:
 `generate_appcast` warns that the two signing identities differ, and
 Sparkle accepts the update on its EdDSA signature alone. A release signed
 with one Developer ID passes both checks. The app installs without
@@ -4916,9 +4912,9 @@ measure the Browser example beside Chrome and Helium on an 8 GB M2; there:
   did not change measurably.
 - **Idle CPU** with pages that run no timers: 0.5 % of one core with
   1 tab, 0.9 % with 16, against 1.2 % for Chrome with 16; most of it is
-  the browser process. Keep `energyPolicy.idleMessageLoopInterval` at
-  its default: 30 looks a second instead cost the idle browser process
-  about 0.5 % of a core.
+  the browser process. With `messageLoop = .external`, keep
+  `energyPolicy.idleMessageLoopInterval` at its default: 30 looks a
+  second instead cost the idle browser process about 0.5 % of a core.
 
 ## Known limits
 

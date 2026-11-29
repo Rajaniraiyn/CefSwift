@@ -302,7 +302,7 @@ of previews.
 ### Architectures
 
 Each track builds the helper and fetches CEF for exactly the
-architectures the app is built for, and nothing else:
+architectures the app is built for:
 
 | Build | Architectures | Downloads, first time | Cache afterwards |
 |---|---|---|---|

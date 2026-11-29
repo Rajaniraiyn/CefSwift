@@ -11,13 +11,24 @@
 #
 # Arguments are those of `cefswift new` (`--template browser|app|minimal`,
 # `--xcode`, `--bundle-id`, …). CEFSWIFT_REF picks the branch or release tag
-# to take the templates and the dependency from (default: main);
-# CEFSWIFT_REPO another repository. A tag (v1.2.3) makes the new package
-# depend on that release; a branch, on that branch.
+# to take the templates and the dependency from (default: the latest
+# release that has templates, else main); CEFSWIFT_REPO another
+# repository. A tag (v1.2.3) makes the new package depend on that release;
+# a branch, on that branch.
 set -eu
 
 repo="${CEFSWIFT_REPO:-https://github.com/Rajaniraiyn/CefSwift}"
-ref="${CEFSWIFT_REF:-main}"
+ref="${CEFSWIFT_REF:-}"
+if [ -z "$ref" ]; then
+    # The latest release, if it has the templates (releases before
+    # `cefswift new` do not); main otherwise.
+    ref=main
+    tag="$(git ls-remote --tags --refs --sort=-v:refname "$repo" 'v[0-9]*' | sed -n '1s|.*refs/tags/||p')"
+    raw="$(printf '%s' "$repo" | sed 's|//github.com/|//raw.githubusercontent.com/|')"
+    if [ -n "$tag" ] && curl -fsI "$raw/$tag/Templates/minimal/template.json" >/dev/null 2>&1; then
+        ref="$tag"
+    fi
+fi
 cache="${CEFSWIFT_CACHE:-$HOME/Library/Caches/CefSwift}/checkouts/$(printf '%s' "$ref" | tr '/' '_')"
 
 if [ "$#" -eq 0 ]; then

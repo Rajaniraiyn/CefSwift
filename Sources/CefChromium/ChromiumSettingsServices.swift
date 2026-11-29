@@ -81,3 +81,27 @@ enum ChromiumSettingsServices {
             }
             """)
 }
+
+extension CefProfile {
+    /// Calls `module` in its settings service host. Incognito profiles have
+    /// none: `feature` names what is unavailable in the error.
+    func settingsCall<Result: Decodable & Sendable>(
+        _ module: CefServiceHost.Module, _ function: String, _ arguments: CefJSON = [:], as type: Result.Type,
+        isIdempotent: Bool = false, timeout: Duration = .seconds(15), feature: String
+    ) async throws -> Result {
+        guard !isIncognito else {
+            throw CefError.operationFailed("\(feature) not available in an incognito profile")
+        }
+        return try await serviceHosts.call(
+            module, function, arguments, as: type, timeout: timeout, isIdempotent: isIdempotent)
+    }
+
+    /// `module`'s `event`, one value per change, the newest kept.
+    func settingsChanges(_ module: CefServiceHost.Module, _ event: String) -> AsyncStream<Void> {
+        let events = serviceHosts.events(module, event, bufferingPolicy: .bufferingNewest(1))
+        return AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
+            let task = Task { for await _ in events { continuation.yield() }; continuation.finish() }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+}

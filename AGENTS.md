@@ -11,7 +11,7 @@ versions are in `CEF_VERSION.json`.
 skills in [`skills/`](skills): `cefswift` (modules, hosts, rules, API) and
 `build-a-browser` (a complete browser). Install them with
 `npx skills add Rajaniraiyn/CefSwift`. The docs site is
-https://rajaniraiyn.dev/cefswift/ (`llms.txt`, `llms-full.txt`).
+https://rajaniraiyn.dev/CefSwift/ (`llms.txt`, `llms-full.txt`).
 
 ## Layout
 

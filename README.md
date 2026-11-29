@@ -7,7 +7,7 @@ no fork to rebase, no Electron.
 [![Swift 6](https://img.shields.io/badge/Swift-6-F05138)](https://swift.org)
 [![macOS 14+](https://img.shields.io/badge/macOS-14%2B-000000)](#requirements)
 [![SwiftPM](https://img.shields.io/badge/SwiftPM-compatible-F05138)](#quick-start)
-[![License: BSD-3-Clause](https://img.shields.io/badge/License-BSD--3--Clause-blue)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
 
 CefSwift is a Swift and SwiftUI binding for the official prebuilt
 [Chromium Embedded Framework](https://github.com/chromiumembedded/cef)
@@ -68,16 +68,16 @@ CefWebView(url: URL(string: "https://example.com")!)
 
 | Browser | Embedding |
 |---|---|
-| [Chromium's tabs and groups](https://rajaniraiyn.dev/cefswift/browser/tabs) under your own tab strip, across or down the side | [`CefWebView`](https://rajaniraiyn.dev/cefswift/embed/webview) in SwiftUI, windowed or [offscreen](https://rajaniraiyn.dev/cefswift/embed/offscreen), and AppKit host views |
-| [Address-bar suggestions](https://rajaniraiyn.dev/cefswift/browser/address-bar) ranked by Chromium | An observable `CefPage`: title, URL, loading, history, favicon, downloads |
-| [Bookmarks and history](https://rajaniraiyn.dev/cefswift/browser/bookmarks-history) from Chromium's own stores | A typed [JavaScript bridge](https://rajaniraiyn.dev/cefswift/embed/javascript), user scripts, `evaluateJavaScript` |
-| [Chrome extensions](https://rajaniraiyn.dev/cefswift/browser/extensions) and the Web Store | [Custom schemes](https://rajaniraiyn.dev/cefswift/embed/custom-schemes) serving your app's content |
-| [Downloads](https://rajaniraiyn.dev/cefswift/browser/downloads), [find bar and Chromium's bubbles](https://rajaniraiyn.dev/cefswift/browser/find-bar) replaced with SwiftUI | [Request filtering](https://rajaniraiyn.dev/cefswift/embed/request-filtering) on Chromium's IO thread, requests through its network stack |
-| [Permission prompts, popups, sign-in sheets](https://rajaniraiyn.dev/cefswift/browser/popups-and-permissions) of your own | [DevTools and the DevTools Protocol](https://rajaniraiyn.dev/cefswift/embed/devtools-and-automation), in process |
-| [Profiles and private windows](https://rajaniraiyn.dev/cefswift/browser/profiles) | SwiftUI [animation](https://rajaniraiyn.dev/cefswift/embed/animation) and [swipe navigation](https://rajaniraiyn.dev/cefswift/embed/swipe-navigation) |
-| [Passkeys](https://rajaniraiyn.dev/cefswift/browser/passkeys) from Chromium or your own store | [Accessibility](https://rajaniraiyn.dev/cefswift/embed/accessibility) for offscreen pages |
-| [Tab discarding and session restore](https://rajaniraiyn.dev/cefswift/browser/discarding-and-sessions) | Chromium's [process and sandbox](https://rajaniraiyn.dev/cefswift/internals/sandboxing) model, kept on |
-| [Renamed and restyled `chrome://` pages](https://rajaniraiyn.dev/cefswift/browser/chrome-pages) | Bundling, signing and notarization [with SwiftPM or Xcode](https://rajaniraiyn.dev/cefswift/ship/tracks) |
+| [Chromium's tabs and groups](https://rajaniraiyn.dev/CefSwift/browser/tabs) under your own tab strip, across or down the side | [`CefWebView`](https://rajaniraiyn.dev/CefSwift/embed/webview) in SwiftUI, windowed or [offscreen](https://rajaniraiyn.dev/CefSwift/embed/offscreen), and AppKit host views |
+| [Address-bar suggestions](https://rajaniraiyn.dev/CefSwift/browser/address-bar) ranked by Chromium | An observable `CefPage`: title, URL, loading, history, favicon, downloads |
+| [Bookmarks and history](https://rajaniraiyn.dev/CefSwift/browser/bookmarks-history) from Chromium's own stores | A typed [JavaScript bridge](https://rajaniraiyn.dev/CefSwift/embed/javascript), user scripts, `evaluateJavaScript` |
+| [Chrome extensions](https://rajaniraiyn.dev/CefSwift/browser/extensions) and the Web Store | [Custom schemes](https://rajaniraiyn.dev/CefSwift/embed/custom-schemes) serving your app's content |
+| [Downloads](https://rajaniraiyn.dev/CefSwift/browser/downloads), [find bar and Chromium's bubbles](https://rajaniraiyn.dev/CefSwift/browser/find-bar) replaced with SwiftUI | [Request filtering](https://rajaniraiyn.dev/CefSwift/embed/request-filtering) on Chromium's IO thread, requests through its network stack |
+| [Permission prompts, popups, sign-in sheets](https://rajaniraiyn.dev/CefSwift/browser/popups-and-permissions) of your own | [DevTools and the DevTools Protocol](https://rajaniraiyn.dev/CefSwift/embed/devtools-and-automation), in process |
+| [Profiles and private windows](https://rajaniraiyn.dev/CefSwift/browser/profiles) | SwiftUI [animation](https://rajaniraiyn.dev/CefSwift/embed/animation) and [swipe navigation](https://rajaniraiyn.dev/CefSwift/embed/swipe-navigation) |
+| [Passkeys](https://rajaniraiyn.dev/CefSwift/browser/passkeys) from Chromium or your own store | [Accessibility](https://rajaniraiyn.dev/CefSwift/embed/accessibility) for offscreen pages |
+| [Tab discarding and session restore](https://rajaniraiyn.dev/CefSwift/browser/discarding-and-sessions) | Chromium's [process and sandbox](https://rajaniraiyn.dev/CefSwift/internals/sandboxing) model, kept on |
+| [Renamed and restyled `chrome://` pages](https://rajaniraiyn.dev/CefSwift/browser/chrome-pages) | Bundling, signing and notarization [with SwiftPM or Xcode](https://rajaniraiyn.dev/CefSwift/ship/tracks) |
 
 ## Why not fork Chromium, Electron or WKWebView
 
@@ -114,10 +114,9 @@ benchmarks ([footprint](docs/guide.md#footprint-and-launch-time),
 
 ## Quick start
 
-A browser of your own, from nothing, in two commands: the first creates
-the package (`--template app` for an app shell of web pages, `minimal` for
-one web view, `--xcode` for an Xcode project too), the second builds and
-opens it.
+Two commands: the first creates a browser package (`--template app` for
+an app shell of web pages, `minimal` for one web view, `--xcode` for an
+Xcode project too), the second builds and opens it.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Rajaniraiyn/CefSwift/main/Scripts/new-app.sh \
@@ -132,8 +131,8 @@ downloads, find bar and tab discarding, one folder per feature. In a
 package that depends on CefSwift, `swift package cef new <Name>` does the
 same ([Starting from a template](docs/bundling.md#starting-from-a-template)).
 
-To add CefSwift to an app of your own, three tracks build the same app
-bundle; pick the one you work in:
+To add CefSwift to your own app, pick one of three tracks. Each builds
+the same app bundle:
 
 | Track | Needs | Build |
 |---|---|---|
@@ -195,7 +194,7 @@ Add `.cef/` and `dist/` to `.gitignore`. `swift run` cannot start
 Chromium, which runs only from the bundle. Settings go in a `cefapp.json`
 beside the sources ([Per-product settings](docs/bundling.md#per-product-settings)).
 For a tabbed browser, follow
-[Your first browser in 10 minutes](https://rajaniraiyn.dev/cefswift/start/first-browser).
+[Your first browser in 10 minutes](https://rajaniraiyn.dev/CefSwift/start/first-browser).
 
 <details>
 <summary>With an Xcode project</summary>
@@ -239,9 +238,9 @@ installs two skills for Claude Code, Codex, Cursor and the other agents
 rules that keep a CEF app running, an API cheat sheet) and
 `build-a-browser` (a working starter, the API behind each browser feature,
 recipes for vertical tabs, spaces and a command bar). The docs site
-publishes [`llms.txt`](https://rajaniraiyn.dev/cefswift/llms.txt), and
+publishes [`llms.txt`](https://rajaniraiyn.dev/CefSwift/llms.txt), and
 [`AGENTS.md`](AGENTS.md) covers working on CefSwift itself.
-[Build with an agent](https://rajaniraiyn.dev/cefswift/start/agents) has a
+[Build with an agent](https://rajaniraiyn.dev/CefSwift/start/agents) has a
 one-prompt browser to start from.
 
 ## Examples
@@ -272,7 +271,7 @@ open Examples/dist/Gallery.app
   repository.
 
 Built something with CefSwift? Open a pull request that adds it here and to
-the [showcase](https://rajaniraiyn.dev/cefswift/reference/showcase).
+the [showcase](https://rajaniraiyn.dev/CefSwift/reference/showcase).
 
 ## Modules
 
@@ -349,7 +348,7 @@ sites again. [Profile upgrade details](docs/guide.md#upgrading-profiles-from-cef
 
 ## Documentation
 
-The site, https://rajaniraiyn.dev/cefswift/, is built from these files:
+The site, https://rajaniraiyn.dev/CefSwift/, is built from these files:
 
 - [Guide](docs/guide.md): how to do each task.
 - [Architecture](docs/architecture.md): how CefSwift works inside.
@@ -361,4 +360,4 @@ The site, https://rajaniraiyn.dev/cefswift/, is built from these files:
 
 ## License
 
-BSD 3-Clause, the same as CEF. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). CEF and Chromium keep their own licenses.

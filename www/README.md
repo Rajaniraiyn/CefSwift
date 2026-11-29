@@ -1,6 +1,6 @@
 # CefSwift website
 
-The documentation site at https://rajaniraiyn.dev/cefswift/, built with
+The documentation site at https://rajaniraiyn.dev/CefSwift/, built with
 [Blume](https://useblume.dev/) (pinned in `bun.lock`) and Bun 1.4 or newer.
 
 ```sh
@@ -8,7 +8,7 @@ cd www
 bun install
 bun run dev        # assemble the pages, then serve with hot reload
 bun run build      # assemble the pages, then build the static site into dist/
-bun run preview    # serve dist/ at http://localhost:4321/cefswift/
+bun run preview    # serve dist/ at http://localhost:4321/CefSwift/
 ```
 
 ## Where the content lives

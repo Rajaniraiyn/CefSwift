@@ -11,7 +11,7 @@ Chrome-style windows, Chromium's own tabbed windows under your own tab UI,
 profiles, a JavaScript bridge, custom schemes, DevTools, and Chromium's
 bookmarks, history, suggestions and extensions.
 
-Docs: https://rajaniraiyn.dev/cefswift/ (`llms.txt` and `llms-full.txt` at
+Docs: https://rajaniraiyn.dev/CefSwift/ (`llms.txt` and `llms-full.txt` at
 that root). The same content, always reachable, is the repository's
 `docs/` folder: `https://raw.githubusercontent.com/Rajaniraiyn/CefSwift/main/docs/guide.md`
 (also `architecture.md`, `bundling.md`, `design-notes.md`).

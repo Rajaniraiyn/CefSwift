@@ -118,30 +118,174 @@ struct TabItemView: View {
     }
 }
 
-/// A tab's title. A view of its own, so a title change, which some pages
-/// make many times a second, updates this text alone, not the tab around
-/// it with its gestures and menus.
-struct TabTitle: View {
+/// A tab's title, drawn by AppKit and following the tab's title itself.
+///
+/// Some pages change their title many times a second (a clock, a
+/// counter). Shown with SwiftUI's `Text`, each change is a transaction of
+/// the window's top bar, laid out again in the next display cycle; this
+/// view only redraws its own text, and SwiftUI hears nothing of it. Its
+/// height is fixed and it takes the width it is offered, so a new title
+/// never changes the rail's layout.
+struct TabTitle: NSViewRepresentable {
     let tab: CefTab
 
-    var body: some View {
-        Text(tab.displayTitle)
-            .font(.system(size: 12, weight: tab.isActive ? .medium : .regular))
-            .foregroundStyle(tab.isActive ? .primary : .secondary)
-            .lineLimit(1)
-            .truncationMode(.tail)
+    func makeNSView(context: Context) -> TabTitleLabel { TabTitleLabel(tab: tab) }
+
+    func updateNSView(_ label: TabTitleLabel, context: Context) {
+        label.tab = tab
+        label.isActive = tab.isActive
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: TabTitleLabel, context: Context) -> CGSize? {
+        CGSize(width: proposal.width ?? 120, height: TabTitleLabel.height)
+    }
+}
+
+/// The view of ``TabTitle``.
+final class TabTitleLabel: NSView {
+    static let height: CGFloat = 15
+
+    var tab: CefTab {
+        didSet { if tab !== oldValue { follow() } }
+    }
+
+    var isActive = false {
+        didSet { if isActive != oldValue { needsDisplay = true } }
+    }
+
+    private var title = ""
+    /// Which `follow()` an observation belongs to: a new tab starts again.
+    private var generation = 0
+
+    init(tab: CefTab) {
+        self.tab = tab
+        super.init(frame: .zero)
+        follow()
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: Self.height) }
+    override var isFlipped: Bool { true }
+    // The tab around it is the accessibility element, labelled with the title.
+    override func isAccessibilityElement() -> Bool { false }
+    override func viewDidChangeEffectiveAppearance() { needsDisplay = true }
+
+    /// Shows the title, then follows its next change.
+    private func follow() {
+        generation += 1
+        let current = generation
+        let title = withObservationTracking { tab.displayTitle } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self, self.generation == current else { return }
+                self.follow()
+            }
+        }
+        if title != self.title {
+            self.title = title
+            needsDisplay = true
+        }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byTruncatingTail
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: 12, weight: isActive ? .medium : .regular),
+            .foregroundColor: isActive ? NSColor.labelColor : NSColor.secondaryLabelColor,
+            .paragraphStyle: paragraph,
+        ]
+        let text = NSAttributedString(string: title, attributes: attributes)
+        let lineHeight = ceil(text.size().height)
+        let rect = NSRect(x: 0, y: (bounds.height - lineHeight) / 2, width: bounds.width, height: lineHeight)
+        text.draw(with: rect, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
     }
 }
 
 /// A tab's tooltip and VoiceOver label, which follow its title: as
-/// ``TabTitle``, kept out of the tab's own body.
+/// ``TabTitle``, kept out of the tab's own body. A title that changes many
+/// times a second reaches them at most once a second (``SettledTitle``),
+/// so such a page does not update the rail with every change.
 struct TabDescription: ViewModifier {
     let tab: CefTab
+    @ViewState private var title = SettledTitle()
 
     func body(content: Content) -> some View {
         content
-            .help(tab.helpText)
-            .accessibilityLabel(tab.displayTitle)
+            .help(title.helpText)
+            .accessibilityLabel(title.displayTitle)
+            .task(id: ObjectIdentifier(tab)) { title.follow(tab) }
+    }
+}
+
+/// A tab's title and tooltip text: a change applies at once after a second
+/// without one, and at most once a second while the title keeps changing.
+/// Changes held back wait for one shared deadline, so tabs that keep
+/// changing their titles wake the app once a second between them, not
+/// once each.
+@MainActor @Observable
+final class SettledTitle {
+    private(set) var displayTitle = ""
+    private(set) var helpText = ""
+
+    @ObservationIgnored private weak var tab: CefTab?
+    @ObservationIgnored private var lastApplied = ContinuousClock.now - .seconds(10)
+    @ObservationIgnored private var isHeld = false
+    @ObservationIgnored private var generation = 0
+
+    /// The titles held back, applied together when `deadline` passes.
+    private static var held: [SettledTitle] = []
+    private static var isDeadlineSet = false
+
+    func follow(_ tab: CefTab) {
+        self.tab = tab
+        generation += 1
+        apply()
+        observe(generation)
+    }
+
+    private func observe(_ current: Int) {
+        guard let tab else { return }
+        withObservationTracking {
+            _ = tab.displayTitle
+            _ = tab.helpText
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self, self.generation == current else { return }
+                self.changed()
+                self.observe(current)
+            }
+        }
+    }
+
+    private func changed() {
+        guard ContinuousClock.now - lastApplied < .seconds(1) else {
+            apply()
+            return
+        }
+        guard !isHeld else { return }
+        isHeld = true
+        Self.held.append(self)
+        guard !Self.isDeadlineSet else { return }
+        Self.isDeadlineSet = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+            MainActor.assumeIsolated {
+                let due = SettledTitle.held
+                SettledTitle.held = []
+                SettledTitle.isDeadlineSet = false
+                for title in due {
+                    title.isHeld = false
+                    title.apply()
+                }
+            }
+        }
+    }
+
+    private func apply() {
+        guard let tab else { return }
+        lastApplied = .now
+        if displayTitle != tab.displayTitle { displayTitle = tab.displayTitle }
+        if helpText != tab.helpText { helpText = tab.helpText }
     }
 }
 

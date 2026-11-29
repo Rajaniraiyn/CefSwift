@@ -1,0 +1,12 @@
+name: Newest Xcode
+description: Selects the newest non-beta Xcode on the runner for the rest of the job and prints its toolchain.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        newest="$(ls -d /Applications/Xcode_*.app | grep -vi beta | sort -V | tail -1)"
+        echo "DEVELOPER_DIR=$newest/Contents/Developer" >> "$GITHUB_ENV"
+        export DEVELOPER_DIR="$newest/Contents/Developer"
+        xcodebuild -version
+        swift --version
