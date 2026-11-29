@@ -19,8 +19,12 @@ import VideoToolbox
     /// `count` frames of 320×240 whose luma steps by 8 a frame, at 30 a
     /// second, a key frame every `keyInterval`.
     static func encode(codec: SystemVideoDecoder.Codec, count: Int, keyInterval: Int = 10) throws -> Encoded {
+        /// The encoder calls back on its own threads.
         final class Sink: @unchecked Sendable {
-            var samples: [CMSampleBuffer] = []
+            private let lock = NSLock()
+            private var stored: [CMSampleBuffer] = []
+            func append(_ sample: CMSampleBuffer) { lock.withLock { stored.append(sample) } }
+            var samples: [CMSampleBuffer] { lock.withLock { stored } }
         }
         let sink = Sink()
         var made: VTCompressionSession?
@@ -48,7 +52,7 @@ import VideoToolbox
                 session, imageBuffer: buffer, presentationTimeStamp: time, duration: CMTime(value: 1, timescale: 30),
                 frameProperties: nil, infoFlagsOut: nil
             ) { status, _, sample in
-                if status == noErr, let sample { sink.samples.append(sample) }
+                if status == noErr, let sample { sink.append(sample) }
             }
         }
         VTCompressionSessionCompleteFrames(session, untilPresentationTimeStamp: .invalid)
