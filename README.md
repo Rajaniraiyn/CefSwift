@@ -114,10 +114,9 @@ benchmarks ([footprint](docs/guide.md#footprint-and-launch-time),
 
 ## Quick start
 
-A browser of your own, from nothing, in two commands: the first creates
-the package (`--template app` for an app shell of web pages, `minimal` for
-one web view, `--xcode` for an Xcode project too), the second builds and
-opens it.
+Two commands: the first creates a browser package (`--template app` for
+an app shell of web pages, `minimal` for one web view, `--xcode` for an
+Xcode project too), the second builds and opens it.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Rajaniraiyn/CefSwift/main/Scripts/new-app.sh \
@@ -132,8 +131,8 @@ downloads, find bar and tab discarding, one folder per feature. In a
 package that depends on CefSwift, `swift package cef new <Name>` does the
 same ([Starting from a template](docs/bundling.md#starting-from-a-template)).
 
-To add CefSwift to an app of your own, three tracks build the same app
-bundle; pick the one you work in:
+To add CefSwift to your own app, pick one of three tracks. Each builds
+the same app bundle:
 
 | Track | Needs | Build |
 |---|---|---|
