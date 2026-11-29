@@ -304,11 +304,7 @@ enum SystemVideoMedia {
             }
             if !progressed { try await Task.sleep(for: .milliseconds(2)) }
         }
-        // The completion handler, not the async form: that would send the
-        // non-Sendable writer across an isolation boundary.
-        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
-            writer.finishWriting { @Sendable in done.resume() }
-        }
+        await withCheckedContinuation { finishWriting(writer, then: $0) }
         if writer.status != .completed { throw writer.error ?? CocoaError(.fileWriteUnknown) }
     }
 
@@ -572,4 +568,13 @@ private final class BoundedOnce<T: Sendable>: @unchecked Sendable {
         continuation?.resume(returning: value)
         continuation = nil
     }
+}
+
+/// Finishes `writer` and resumes `done` from its completion handler. The
+/// completion handler, not the async form, which would send the
+/// non-Sendable writer across an isolation boundary; made here, outside any
+/// actor, because AVFoundation calls it on its own queue and an isolated
+/// closure would trap there.
+nonisolated func finishWriting(_ writer: AVAssetWriter, then done: CheckedContinuation<Void, Never>) {
+    writer.finishWriting { done.resume() }
 }

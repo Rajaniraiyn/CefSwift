@@ -278,11 +278,7 @@ extension SelfTest {
             sample += count
         }
         input.markAsFinished()
-        // The completion handler, not the async form: that would send the
-        // non-Sendable writer across an isolation boundary.
-        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
-            writer.finishWriting { @Sendable in done.resume() }
-        }
+        await withCheckedContinuation { finishWriting(writer, then: $0) }
         if writer.status != .completed { throw writer.error ?? CocoaError(.fileWriteUnknown) }
     }
 }
