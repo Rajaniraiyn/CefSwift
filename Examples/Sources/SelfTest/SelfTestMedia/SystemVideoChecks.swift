@@ -307,7 +307,7 @@ enum SystemVideoMedia {
         // The completion handler, not the async form: that would send the
         // non-Sendable writer across an isolation boundary.
         await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
-            writer.finishWriting { done.resume() }
+            writer.finishWriting { @Sendable in done.resume() }
         }
         if writer.status != .completed { throw writer.error ?? CocoaError(.fileWriteUnknown) }
     }
