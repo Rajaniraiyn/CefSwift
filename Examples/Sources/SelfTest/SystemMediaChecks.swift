@@ -302,17 +302,19 @@ struct SystemMediaPages: CefSchemeHandler {
           const analysers = [];
           for (let c = 0; c < channels; c++) { const an = ctx.createAnalyser(); an.fftSize = 8192; split.connect(an, c); analysers.push(an); }
           await ctx.resume(); const start = a.currentTime; const t0 = performance.now(); await a.play();
-          const buf = new Float32Array(8192), spectrum = new Float32Array(4096); let peak = 0, mark = null; const peaks = new Array(channels).fill(0);
+          const buf = new Float32Array(8192), spectrum = new Float32Array(4096); let peak = 0, mark = null, last = null; const peaks = new Array(channels).fill(0);
           for (let i = 0; i < seconds * 10; i++) {
             await wait(100);
             if (i === 4) mark = [a.currentTime, performance.now()];
+            // The rate counts only while playing: past the end, time stands still.
+            if (mark && !a.ended && !a.paused) last = [a.currentTime, performance.now()];
             analysers.forEach((an, c) => {
               an.getFloatTimeDomainData(buf); let e = 0; for (const v of buf) e += v * v; peak = Math.max(peak, Math.sqrt(e / buf.length));
               an.getFloatFrequencyData(spectrum); let best = 0; for (let k = 1; k < spectrum.length; k++) if (spectrum[k] > spectrum[best]) best = k;
               peaks[c] = Math.round(best * ctx.sampleRate / an.fftSize);
             });
           }
-          const rate = mark ? (a.currentTime - mark[0]) / ((performance.now() - mark[1]) / 1000) : 0;
+          const rate = mark && last && last[1] > mark[1] ? (last[0] - mark[0]) / ((last[1] - mark[1]) / 1000) : 0;
           return { advanced: a.currentTime - start, wall: (performance.now() - t0) / 1000, rate, rms: peak, frequencies: peaks, ctx };
         }
         async function appendAll(sb, parts) {
