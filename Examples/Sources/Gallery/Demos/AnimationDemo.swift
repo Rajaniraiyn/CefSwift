@@ -153,12 +153,12 @@ private struct AnimationView: View {
             withAnimation(spring) { toggled = value }
             for instant in instants {
                 try? await Task.sleep(until: start + .milliseconds(instant))
-                strip.shoot("\(prefix)\(instant)ms")
+                await strip.shoot("\(prefix)\(instant)ms")
             }
             try? await Task.sleep(until: start + .milliseconds(800))
-            strip.shoot("\(prefix)end")
+            await strip.shoot("\(prefix)end")
             try? await Task.sleep(until: start + .milliseconds(1800))
-            strip.shoot("\(prefix)rest")
+            await strip.shoot("\(prefix)rest")
         }
         var order = Scene.allCases.map { ($0, $0.rawValue.replacingOccurrences(of: " ", with: "")) }
         order.append((.resize, "SpringResizeAgain"))
@@ -177,7 +177,7 @@ private struct AnimationView: View {
                              name, value ? "forward" : "back", during.count, during.max() ?? 0, during.filter { $0 > 25 }.count))
             }
             let strip = AnimationShots.Strip(name: name, window: window)
-            strip.shoot("start")
+            await strip.shoot("start")
             if let view = windowed.hostView { strip.note("layers-start", WindowCapture.describeLayers(of: view)) }
             if let data = try? await windowed.snapshot() { strip.save(data, as: "chromium-start") }
             await play(strip, true, "fwd")

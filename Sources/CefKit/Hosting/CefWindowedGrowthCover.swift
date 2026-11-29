@@ -16,8 +16,10 @@ import QuartzCore
 /// Chromium's view below it.
 ///
 /// The frame is the surface in Chromium's layer. Frames Chromium presents
-/// as a tree of layers (with video overlays, for example) have none, and
-/// then nothing covers them.
+/// as a tree of layers (with video overlays, for example) or through the
+/// remote Core Animation API (a `CALayerHost` of the GPU process's
+/// context) have none; for those ``CefWindowedPageView`` stretches
+/// Chromium's own layers instead.
 @MainActor
 final class CefWindowedGrowthCover: NSView {
     /// How long the cover stays: the time frames at a new size take to
@@ -40,11 +42,13 @@ final class CefWindowedGrowthCover: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
     override func isAccessibilityElement() -> Bool { false }
 
-    /// Covers `host` with the frame Chromium's view `native` shows now.
-    func cover(_ host: NSView, with native: NSView) {
+    /// Covers `host` with the frame Chromium's view `native` shows now;
+    /// false when that frame is not a surface in its layer.
+    @discardableResult
+    func cover(_ host: NSView, with native: NSView) -> Bool {
         guard !native.isHidden, let root = native.layer, let frameLayer = Self.surfaceLayer(in: root),
               let surface = frameLayer.contents
-        else { return }
+        else { return false }
         if superview !== host || host.subviews.last !== self {
             host.addSubview(self, positioned: .above, relativeTo: native)
         }
@@ -63,6 +67,7 @@ final class CefWindowedGrowthCover: NSView {
                 self.uncover()
             }
         }
+        return true
     }
 
     /// Keeps the cover over the whole of `host`.

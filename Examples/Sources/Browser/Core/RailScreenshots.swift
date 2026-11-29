@@ -1,16 +1,17 @@
 import AppKit
 import CefChromium
 import CefSwiftUI
+import OwnWindowCapture
 
 /// `-railScreenshots <directory>`: puts a window's tabs through a few
 /// states and saves a PNG of the whole window in each — the tab rail, the
 /// toolbar and the page — then quits.
 ///
 /// Each picture is the window as the window server composites it, with
-/// Chromium's page, from `CGWindowListCreateImage` of the app's own
-/// window, which needs no screen-recording permission. (Drawing the app's
-/// views into a bitmap would leave the page out, and with it anything
-/// covering the page by mistake.)
+/// Chromium's page, from ``OwnWindowCapture`` (ScreenCaptureKit, which
+/// needs Screen Recording permission). (Drawing the app's views into a
+/// bitmap would leave the page out, and with it anything covering the page
+/// by mistake.)
 @MainActor
 enum RailScreenshots {
     static func capture(_ window: CefChromeWindow, controller: BrowserController, into directory: URL) async {
@@ -22,7 +23,7 @@ enum RailScreenshots {
         func settle() async { try? await Task.sleep(for: .milliseconds(900)) }
         func shoot(_ name: String) async {
             await settle()
-            guard save(window, to: directory.appendingPathComponent("\(name).png")) else { return }
+            guard await save(window, to: directory.appendingPathComponent("\(name).png")) else { return }
             print("cefswift-rail-screenshot \(name)")
         }
 
@@ -84,24 +85,16 @@ enum RailScreenshots {
         NSApp.terminate(nil)
     }
 
-    /// Saves a PNG of `window` as the window server composites it, page
-    /// included, to `file`. Returns whether it did.
+    /// Saves a PNG of `window` as the screen shows it, page included, to
+    /// `file` (``OwnWindowCapture``: Screen Recording permission). Returns
+    /// whether it did.
     @discardableResult
-    static func save(_ window: CefChromeWindow, to file: URL) -> Bool {
-        guard let nsWindow = window.window, let image = windowImage(nsWindow),
-              let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
-        else { return false }
-        return (try? png.write(to: file)) != nil
-    }
-
-    private typealias CreateImage = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
-
-    /// `CGWindowListCreateImage`, which the macOS 15 SDK and later keep
-    /// from Swift, looked up at run time, for a window of this process.
-    private static func windowImage(_ window: NSWindow) -> CGImage? {
-        guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return nil }
-        let create = unsafeBitCast(symbol, to: CreateImage.self)
-        // kCGWindowListOptionIncludingWindow, kCGWindowImageBoundsIgnoreFraming
-        return create(.null, 1 << 3, UInt32(window.windowNumber), 1 << 0)?.takeRetainedValue()
+    static func save(_ window: CefChromeWindow, to file: URL) async -> Bool {
+        guard let nsWindow = window.window, let image = await OwnWindowCapture.image(of: nsWindow) else {
+            if let reason = OwnWindowCapture.unavailableReason { NSLog("Browser: \(reason)") }
+            return false
+        }
+        OwnWindowCapture.writePNG(image, to: file)
+        return FileManager.default.fileExists(atPath: file.path)
     }
 }

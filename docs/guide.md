@@ -101,6 +101,7 @@ The runtime, page, window and profile APIs are `@MainActor`.
   - [WebKit and FairPlay](#webkit-and-fairplay)
   - [Services](#services)
   - [System media decoders](#system-media-decoders)
+  - [FairPlay in Chromium pages](#fairplay-in-chromium-pages)
 - [Shipping updates with Sparkle](#shipping-updates-with-sparkle)
 - [Footprint and launch time](#footprint-and-launch-time)
   - [What every bundle does](#what-every-bundle-does)
@@ -194,7 +195,7 @@ Common options:
 | `extensions` | Extensions the app installs: `.webStore(id)`, `.package(at:id:version:)`, `.unpacked(at:)`. See [Extensions](#extensions). |
 | `nativeMessagingHostDirectories` | Directories of native messaging hosts extensions may use, besides Chromium's own; `.chrome` lists Google Chrome's and Chromium's. See [Native messaging hosts](#native-messaging-hosts). |
 | `processPolicy` | How many helper processes Chromium keeps running. See [Footprint and launch time](#footprint-and-launch-time). |
-| `enabledFeatures`, `disabledFeatures` | Chromium feature names, passed as `--enable-features` and `--disable-features`. CefKit turns off `RemoteCoreAnimationAPI`, with which no page Chromium draws itself reaches the screen on macOS 27.2 ([why](architecture.md#presenting-pages)); listing it in `enabledFeatures` turns it back on. |
+| `enabledFeatures`, `disabledFeatures` | Chromium feature names, passed as `--enable-features` and `--disable-features`. `CADisplayLinkInGpu` in `enabledFeatures` makes frames follow the display's refresh exactly, as in Chrome, but windowed pages then show white bars while an animation grows them ([measured](design-notes.md#closing-the-gaps-to-chrome)). |
 | `safeStorage`, `keychainItem` | Whether Chromium uses the keychain, and which item. See [Keychain access](#keychain-access). |
 | `services`, `network`, `privacy`, `security`, `credentials` | Component updates, protected media, translation and system notifications; preloading and DNS over HTTPS; third-party cookies and hyperlink auditing; HTTPS-First; password saving and autofill. See [Services and privacy](#services-and-privacy). |
 | `enterprisePolicy` | Whether Chromium applies administrator-managed policies, and from which preferences domain. See [Enterprise policies](#enterprise-policies). |
@@ -3437,6 +3438,8 @@ For a browser's own settings screens, CefChromium also reaches what
 Chromium's settings pages change:
 
 ```swift
+import CefChromium
+
 let profile = CefProfile.default
 
 // Sites with a zoom level of their own (chrome://settings/content/zoomLevels)
@@ -3453,6 +3456,26 @@ try await profile.browsingData.clear([.cookiesAndSiteData, .cache], in: .lastHou
 // The password manager (chrome://password-manager)
 let saved = try await profile.passwords.list()
 try await profile.passwords.add(url: URL(string: "https://example.com")!, username: "me", password: "…")
+
+// Cameras and microphones, for a device picker (chrome://settings/content/camera)
+let cameras = try await profile.captureDevices.list(.camera)
+if let camera = cameras.devices.first { try await profile.captureDevices.setPreferred(camera, for: .camera) }
+
+// Sites that handle a scheme (chrome://settings/handlers)
+for handler in try await profile.protocolHandlers.list().handlers { print(handler.scheme, handler.host) }
+
+// Autofill: addresses read and written, payment cards read without their numbers
+try await profile.autofill.save(CefAutofill.Address(fields: [.fullName: "Ada Lovelace", .email: "ada@example.com"]))
+let addresses = try await profile.autofill.addresses()
+let cards = try await profile.autofill.paymentCards()   // "Visa ••••1111"
+
+// Fonts and languages Chromium offers; the choices are preferences
+let fonts = try await profile.chromiumSettings.fonts()
+let languages = try await profile.chromiumSettings.languages()
+try profile.preferences.set("Helvetica", for: .sansSerifFontFamily)
+
+// Every Chromium tab's lifecycle (chrome://discards)
+for tab in try await CefTabLifecycle.tabs() { print(tab.title, tab.state, tab.discardCount) }
 ```
 
 | API | Chromium's service | Host |
@@ -3461,6 +3484,11 @@ try await profile.passwords.add(url: URL(string: "https://example.com")!, userna
 | `searchEngines` | Its search-engines handler (`getCategorizedTemplateUrls`), read only | `chrome://settings` |
 | `browsingData` | Its clear-browsing-data handler (`clearBrowsingData`), Chromium's `BrowsingDataRemover` | `chrome://settings` |
 | `passwords` | `chrome.passwordsPrivate` | `chrome://password-manager` |
+| `captureDevices` | Its media-devices handler (`initializeCaptureDevices`, `setPreferredCaptureDevice`) | `chrome://settings` |
+| `protocolHandlers` | Its protocol-handlers handler (`observeProtocolHandlers`, `setDefault`, `removeHandler`, `setHandlersEnabled`) | `chrome://settings` |
+| `autofill` | `chrome.autofillPrivate` | `chrome://settings` |
+| `chromiumSettings` | Its font handler (`fetchFontsData`) and `chrome.languageSettingsPrivate` | `chrome://settings` |
+| `CefTabLifecycle` | `discards.mojom.DetailsProvider` | `chrome://discards` |
 
 These are WebUI message handlers rather than Mojo interfaces: the service
 host defines `cr.webUIResponse` and `cr.webUIListenerCallback`, which the
@@ -3479,7 +3507,7 @@ Some calls work only from a page in a window that shows, and are left out:
 | A password itself (`requestPlaintextPassword`) | Asks the user to authenticate with macOS, and never answered in 120 s |
 | Clearing one site group (`clearSiteGroupDataAndCookies`) | Ended the browser process given an origin instead of Chromium's grouping key |
 | Site permissions through the site-settings handler | Ended the browser process for an unknown type name; `profile.siteSettings` covers them through CEF |
-| Camera and microphone lists (`initializeCaptureDevices`) | Answered with empty lists in an app without camera and microphone access |
+| Payment cards' numbers, and saving or removing a card | Left out by design: `paymentCards()` copies only the label, name, network and expiry out of the host |
 
 All of them work from `chrome://settings` or `chrome://password-manager`
 shown in a Chrome-style window, where the user makes the choice.
@@ -3489,8 +3517,15 @@ in its original profile; the methods throw. A zoom level is saved by
 zooming a page on the site (`CefPage.zoomLevel`); the handler can only
 list and remove them. Removing one returns the site's open pages to the
 default zoom, and CefKit reads their `zoomLevel` back. `changes` on
-`zoomLevels`, `searchEngines` and `passwords` reports changes while their
-host runs. Alloy-style pages (`CefWebView`) do not use the password
+`zoomLevels`, `searchEngines`, `passwords`, `captureDevices`,
+`protocolHandlers` and `autofill` reports changes while their host runs.
+Chromium saves no address while `fillsAddresses` is off. The preferred
+camera and microphone are the ones Chromium picks when a page asks for
+none by `deviceId`; listing them asks macOS for nothing.
+`CefTabLifecycle` lists Chrome-style pages and `CefChromeWindow` tabs, of
+every profile; Alloy-style pages have no Chromium tab. Warm-call
+latencies are in
+[Settings services, measured](design-notes.md#settings-services-measured). Alloy-style pages (`CefWebView`) do not use the password
 manager; Chrome-style pages fill and save with it.
 
 Measured with an AppKit probe on CEF 158.0.6 (M2, macOS 27.2.1, AC power,
@@ -3949,6 +3984,48 @@ list, and, on managed Macs, the administrator's policies. Extensions run
 in incognito only when allowed, one by one; they never run in Alloy-style
 pages' own interface, but their content scripts and network rules do
 apply to pages there.
+
+## Input events
+
+`CefPage` sends clicks, keys, scrolls and gestures straight to a page's
+web content, with CEF's portable input events. The same calls drive a
+windowed page, a Chrome-style one and an offscreen one, with no AppKit
+events, no DevTools session, and events the page sees as trusted
+(`isTrusted`), so automation and agents can drive any page:
+
+```swift
+page.hostViewDidBecomeKey()                    // keys go to the focused page
+page.click(at: CGPoint(x: 120, y: 105))        // points from the view's top-left
+page.typeText("Ada Lovelace")
+page.press(.enter)
+page.press(CefKeyboardInputEvent.Key("a"), modifiers: [.command])
+page.scroll(at: CGPoint(x: 200, y: 200), by: CGVector(dx: 0, dy: -300))   // down
+
+// One event at a time, with every field:
+page.send(CefMouseInputEvent(.down, at: CGPoint(x: 10, y: 10), button: .right, clickCount: 1))
+page.send(CefGestureInputEvent(.pinchUpdate, at: CGPoint(x: 200, y: 200), scale: 1.1))
+```
+
+- Positions are points from the top-left of the page's view. The screen
+  position each event also carries is worked out from the view's window.
+- Keys carry their identity and text as they are (Chromium's DOM code and
+  DOM key), so the result does not depend on the Mac's keyboard layout.
+  `typeText(_:)` sends a key down, a character and a key up per
+  character; a US keyboard's key for it gives `KeyboardEvent.code`.
+  `CefKeyboardInputEvent(_:)` converts an `NSEvent` with Chromium's own
+  mapping and the current layout.
+- Events go to web content only: no AppKit control, menu or input method
+  sees them. Command-A reaches the page's key listeners, and does not
+  select all, which on the Mac is the Edit menu's work; use `selectAll()`.
+- Chromium routes input by hit-testing what the page has drawn, and
+  drops events sent before the page's first frames.
+
+How long events take to reach a page is in
+[Portable input events, measured](design-notes.md#portable-input-events-measured).
+
+The offscreen methods (`sendMouseMove(to:modifiers:)` and the rest, see
+[Offscreen rendering](#offscreen-rendering)) remain for hosts that
+forward AppKit events to an offscreen page.
 
 ## DevTools
 
@@ -4572,6 +4649,85 @@ messages). The shim leaves no global. What still tells:
   an `abort` the shim fires for an append it cancels has `isTrusted`
   false.
 
+### FairPlay in Chromium pages
+
+CefProtectedMedia's `CefFairPlay` plays FairPlay Streaming audio in
+Chromium pages of the origins an app lists, with AVFoundation, in
+CefSwift's FairPlay service. It is experimental, off until installed, and
+audio only; Spotify's web player is the first site. Add the
+`CefProtectedMedia` product, list the `fairPlay` capability in
+`cefapp.json`, and install it in the profiles whose pages may use it:
+
+```swift
+import CefProtectedMedia
+
+let fairPlay = CefFairPlay(origins: CefFairPlay.spotify)
+fairPlay.install(in: .default)
+fairPlay.origins.insert("https://music.example")   // reaches open pages at once
+```
+
+```json
+{ "capabilities": ["fairPlay"] }
+```
+
+**How it works.** For the listed origins, in top-level documents only, a
+page script offers `com.apple.fps.1_0` (and `com.apple.fps`,
+`com.apple.fps.3_0`) from `requestMediaKeySystemAccess`, keeps the
+certificate the player gives its `MediaKeys`, and catches the HLS media
+playlist the player gives the element, as a `data:` or `https` address.
+The app checks the call and the playlist and hands both to
+`<App> FairPlay.xpc`, which plays the stream with AVPlayer, serving the
+playlist from memory, and an `AVContentKeySession`. Each key request
+(SPC) reaches the page as its session's `message` event, the page's
+license server answers, and the license (CKC) goes back through
+`update`. The element then mirrors the service's player: `currentTime`,
+`duration`, `paused`, `ended`, `readyState` and their events, and `play`,
+`pause`, seeking, `volume`, `muted` and `playbackRate` go to the service.
+Keys and decrypted audio never leave AVFoundation. The tab's mute
+(`CefPage.isAudioMuted`) mutes the service's player, and
+`page(_:didChangePlaying:)` on the delegate drives a playing indicator.
+
+**What is checked.** The bridge exists only in documents of the listed
+origins, and each call is checked again against the frame and origin the
+browser process establishes from the frame's address: only the main frame
+of a listed `https` origin, while `isEnabled`, may call. A playlist passes
+`CefFairPlayPlaylist` only as a media playlist (no variants, which would
+make AVFoundation load playlists the app has not seen) of at most 2 MB
+whose segments and initialization map are `https` addresses with a host,
+and whose keys are `skd://` or `https`. Certificates are limited to
+64 KB, licenses to 256 KB. Anything refused gives the element a media
+error (code 3) and calls `fairPlay(_:page:didFail:)`, so the app can show
+the page in WebKit instead; the Browser example does
+([WebKit and FairPlay](#webkit-and-fairplay)).
+
+**Setting changes.** `origins` and `isEnabled` reach pages already open on
+a listed origin at once: turned off, a page's next
+`requestMediaKeySystemAccess` gets Chromium's own answer and playing
+sessions stop. The page script itself reaches documents that load after an
+origin is added.
+
+**Measured.** With CEF 158.0.6 on macOS 27.2.1, an Apple M2, in the Compat
+example (`-features fairplay`, the page's own origin listed), online: the
+audio of Axinom's public FairPlay test vector
+(`protected_hls_1080p_h264_singlekey`, SAMPLE-AES), handed to the element
+as a `data:` playlist as Spotify's player does, went `loadstart`,
+`encrypted`, a 6304-byte SPC from AVFoundation in the session's `message`,
+Axinom's license server answering 200 with an 844-byte CKC,
+`loadedmetadata`, `canplay` (`duration` 734.21), `play`, `waiting`,
+`playing`, and `currentTime` advanced 2.0 s in 2 s; the delegate heard it
+play. A playlist with a `file:` segment got media error 3 and the delegate
+`refused("a segment that is not https: file:///etc/hosts")`. A page of an
+origin without the module gets `NotSupportedError` and no bridge.
+SelfTest's `fairPlay` group checks the same against
+`https://cefswift.test`. Spotify needs an account, so playing a Spotify
+track is unverified.
+
+**What a page can observe.** On a listed origin: the `cefswiftFairPlay`
+global (in same-origin subframes too, whose calls are refused), the replaced EME and media element members (JavaScript functions
+there, not native ones), `MediaKeys` and sessions that are not Chromium's
+objects, events the script dispatches (`isTrusted` false), and an element
+whose own player stays empty. Other origins see none of it.
+
 ## Shipping updates with Sparkle
 
 CefSwift has no updater of its own and does not depend on one.
@@ -4870,11 +5026,12 @@ measure the Browser example beside Chrome and Helium on an 8 GB M2; there:
   `.connectedToDevice`, and Chromium tells tabs apart only by
   address and title, so Chrome-style tabs showing the same page under the
   same title cannot be discarded (`.unknown`) until one of them moves on.
-- CefKit turns Chromium's `RemoteCoreAnimationAPI` feature off: with it
-  on, no page Chromium draws itself (windowed views, `CefWindow`,
-  `CefChromeWindow`) reaches the screen on macOS 27.2, though the page
-  renders. Offscreen pages draw either way. Listing the feature in
-  `enabledFeatures` turns it back on
+- A picture an app takes of its own window (`CGWindowListCreateImage`)
+  has no page Chromium draws itself (windowed views, `CefWindow`,
+  `CefChromeWindow`): Chromium's GPU process draws those pages into the
+  window through the remote Core Animation API, and such a picture leaves
+  out what another process draws. The screen has them; a picture from
+  `screencapture -l` or ScreenCaptureKit does too
   ([architecture](architecture.md#presenting-pages)).
 - DevTools opens in a window of its own; there is no docked DevTools.
   Measured with CEF 156.0.28: `show_dev_tools` given a parent view (which

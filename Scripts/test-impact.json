@@ -56,6 +56,7 @@
     "offscreen": [],
     "hosting": [],
     "tooltips": [],
+    "input": [],
     "popups": [],
     "externalProtocols": [],
     "backForward": [],
@@ -92,6 +93,7 @@
     "serviceLifetime": [],
     "serviceHosts": [],
     "settingsServices": [],
+    "chromiumSettings": [],
     "serviceCalls": [],
     "nativeUI": [],
     "surfaces": [],
@@ -99,6 +101,7 @@
     "protectedMedia": [],
     "systemMedia": [],
     "videoRoutes": [],
+    "fairPlay": [],
     "systemEngine": [
       "Examples/Sources/SystemEngine/*"
     ],

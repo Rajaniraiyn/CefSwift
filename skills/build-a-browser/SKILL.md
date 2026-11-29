@@ -38,11 +38,21 @@ and bundling rules and an API cheat sheet.
 
 ## Steps
 
-1. Create the package from [references/starter.md](references/starter.md),
-   five files: `Package.swift`, `cefapp.json`, `MyBrowserApp.swift`,
-   `Browser.swift`, `TopBar.swift`. Rename `MyBrowser` to the app's name.
-   The starter already has private windows (⌘⇧N); note that
-   `onWindowOpened` is per profile, so a new profile needs its own.
+1. Create the package. Two ways:
+   - **The browser template** (most features done): in the empty folder,
+     `curl -fsSL https://raw.githubusercontent.com/Rajaniraiyn/CefSwift/main/Scripts/new-app.sh | sh -s -- MyBrowser --template browser`,
+     then `cd MyBrowser`. It writes a trimmed copy of the Browser example
+     (the shape under "Architecture to grow into"): tab rail, address bar
+     with suggestions, bookmarks (⌘D), history menu, find bar (⌘F),
+     downloads, extensions. Add a feature as a folder under `Features/`
+     plus one line in `BrowserApp.features`; see
+     [references/recipes.md](references/recipes.md#on-the-browser-template)
+     for vertical tabs by default, private windows and the command bar.
+   - **The starter** (five files you write): [references/starter.md](references/starter.md),
+     `Package.swift`, `cefapp.json`, `MyBrowserApp.swift`, `Browser.swift`,
+     `TopBar.swift`. Rename `MyBrowser` to the app's name. The starter
+     already has private windows (⌘⇧N); note that `onWindowOpened` is per
+     profile, so a new profile needs its own.
 2. Bundle and open it (rule 1). The first bundle downloads CEF (about
    135 MB) and compiles CefSwift: several minutes. Fix compile errors and
    rerun until `dist/<App>.app` exists.

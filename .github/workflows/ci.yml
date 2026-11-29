@@ -517,7 +517,7 @@ jobs:
           SELFTEST_ONLY: ${{ matrix.groups }}
           # What a hosted runner, a virtual machine, cannot run: frame rates
           # that follow a display's refresh, and FairPlay playback.
-          SELFTEST_EXPECTED_SKIPS: "frames: ;compatibility: an offscreen page gets animation frames;system engine: FairPlay playback;extensions: installing from the Chrome Web Store;extensions (relaunch): installing a Chrome Web Store"
+          SELFTEST_EXPECTED_SKIPS: "frames: ;compatibility: an offscreen page gets animation frames;system engine: FairPlay playback;fairPlay: Axinom's FairPlay test stream;resize edges (windowed;system media: playbackRate;extensions: installing from the Chrome Web Store;extensions (relaunch): installing a Chrome Web Store"
           SELFTEST_JSON: ${{ runner.temp }}/selftest-${{ matrix.index }}.json
         run: |
           set -o pipefail

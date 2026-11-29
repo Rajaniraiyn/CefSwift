@@ -133,7 +133,10 @@ extension CefWindow.Configuration {
 public enum CefChromiumTesting {
     /// Installs CefChromium's overrides of Chromium's AppKit classes, as
     /// its first use does, so `CefTesting.runtimeHookFeatures` lists them.
-    public static func activate() { ChromiumSurfaces.activate() }
+    public static func activate() {
+        ChromiumSurfaces.activate()
+        ChromeWindowTitles.install()
+    }
 
     /// What CefChromium reads from a window Chromium attached: whether it is
     /// a surface window, the kind it is recognized as (`nil` while it has

@@ -9,7 +9,7 @@
 #define CCEF_CONFIG_H_
 
 #ifndef CEF_API_VERSION
-#define CEF_API_VERSION 15600
+#define CEF_API_VERSION 15800
 #endif
 
 #endif  // CCEF_CONFIG_H_

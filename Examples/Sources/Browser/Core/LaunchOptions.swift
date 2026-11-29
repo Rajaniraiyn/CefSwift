@@ -99,7 +99,7 @@ struct LaunchOptions {
             _ = try? await page.waitUntilLoaded(timeout: .seconds(30))
         }
         try? await Task.sleep(for: .seconds(2))
-        if RailScreenshots.save(window, to: file) {
+        if await RailScreenshots.save(window, to: file) {
             print("cefswift-screenshot \(file.path)")
         } else {
             NSLog("Browser: could not save a screenshot to \(file.path)")

@@ -5,6 +5,47 @@ controller and windows dressed in `CefTabs.onWindowOpened`. Every snippet
 compiles against CefSwift 0.2; each one is a file of its own in
 `Sources/<App>/`.
 
+## On the browser template
+
+A package from `new-app.sh … --template browser` already has the
+Browser example's core. There:
+
+- **Vertical tabs**: the core has them (View › Tabs at the Side, and
+  Settings). To start with them, change the initial value of
+  `tabsAtTheSide` in `Core/BrowserController.swift` to
+  `UserDefaults.standard.object(forKey: BrowserController.layoutKey) as? Bool ?? true`.
+  The sidebar recipe below is for the starter.
+- **Private windows** (⌘⇧N): copy the Browser example's
+  `Features/PrivateTabs/PrivateTabs.swift` (raw file:
+  `https://raw.githubusercontent.com/Rajaniraiyn/CefSwift/main/Examples/Sources/Browser/Features/PrivateTabs/PrivateTabs.swift`)
+  into `Features/PrivateTabs/` and add `PrivateTabs()` to
+  `BrowserApp.features`. The core already opens private windows.
+- **Command bar**: put the recipe's `CommandBar` and `CommandBarView` in
+  `Features/CommandBar/`, with `@ViewState` where it says `@State` (the
+  template's alias; with the Command Line Tools' macOS 27 SDK `@State` does
+  not compile), and give it to the menu as a feature instead of
+  `CommandBarCommands`. The address bar already has ⌘L. Add
+  `CommandBarFeature()` to `BrowserApp.features`:
+
+```swift
+// doc-samples: skip (uses the template's BrowserFeature)
+// Sources/MyBrowser/Features/CommandBar/CommandBarFeature.swift
+import SwiftUI
+
+struct CommandBarFeature: BrowserFeature {
+    let commandBar = CommandBar()
+
+    func commands(for controller: BrowserController) -> some Commands {
+        CommandGroup(after: .newItem) {
+            Button("Command Bar") {
+                if let window = controller.keyWindow?.chrome { commandBar.show(over: window) }
+            }
+            .keyboardShortcut("k")
+        }
+    }
+}
+```
+
 ## Vertical tabs (a sidebar)
 
 Chrome has vertical tabs; turn them on for the profile and cover them with

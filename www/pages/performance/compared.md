@@ -18,3 +18,7 @@ Scripts/bench/bench.py
 <!-- section docs/design-notes.md#what-the-cpu-and-memory-changes-cost-a-person -->
 
 <!-- section docs/design-notes.md#chromes-arrangement-in-swiftui -->
+
+<!-- section docs/design-notes.md#closing-the-gaps-to-chrome -->
+
+<!-- section docs/design-notes.md#launch-and-the-gpu-process-like-with-like -->

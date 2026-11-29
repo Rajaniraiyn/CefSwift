@@ -260,6 +260,20 @@ extension SelfTest {
         check("chrome window: keyboard focus that reaches Chrome's covered controls moves to the app's views",
               moved, detail: "first responder \(nsWindow.firstResponder.map { "\(type(of: $0))" } ?? "-"), focused \(String(describing: content.accessibilityFocusedUIElement))")
 
+        // The window's title follows its active tab's: a change after a
+        // quiet second at once, the last of a run of changes in the end.
+        if let page = window.activeTab?.page {
+            try? await Task.sleep(for: .milliseconds(1100))
+            _ = try? await page.evaluateJavaScript("document.title = 'selftest-title-0'")
+            let first = await waitUntil(timeout: .seconds(0.5)) { nsWindow.title.contains("selftest-title-0") }
+            for index in 1...10 {
+                _ = try? await page.evaluateJavaScript("document.title = 'selftest-title-\(index)'")
+            }
+            let last = await waitUntil(timeout: .seconds(2)) { nsWindow.title.contains("selftest-title-10") }
+            check("chrome window: its title follows the tab's, the first change at once and the last in the end",
+                  first && last, detail: "window title \(nsWindow.title)")
+        }
+
         // The page frame follows the window.
         let width = window.contentFrame.width
         var frame = nsWindow.frame

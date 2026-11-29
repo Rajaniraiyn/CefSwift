@@ -16,10 +16,16 @@ let package = Package(
                 .product(name: "CefSwiftUI", package: "CefSwift"),
                 .product(name: "CefChromium", package: "CefSwift"),
                 .product(name: "CefPasskeys", package: "CefSwift"),
+                .product(name: "CefProtectedMedia", package: "CefSwift"),
                 "SystemEngine",
+                "OwnWindowCapture",
             ],
             exclude: ["cefapp.json", "Browser.entitlements", "Browser-Distribution.entitlements"]
         ),
+        // Pictures of the app's own windows as the screen shows them
+        // (ScreenCaptureKit, Screen Recording permission), for the
+        // examples' screenshots and SelfTest's on-screen checks.
+        .target(name: "OwnWindowCapture"),
         // The Browser example's WebKit tabs (SystemPage, SystemWebView):
         // pages in the system's WKWebView, which plays H.264/AAC and
         // FairPlay content Chromium in CefSwift does not. Not CEF; shows
@@ -37,6 +43,8 @@ let package = Package(
                 .product(name: "CefSwiftUI", package: "CefSwift"),
                 .product(name: "CefChromium", package: "CefSwift"),
                 .product(name: "CefPasskeys", package: "CefSwift"),
+                .product(name: "CefProtectedMedia", package: "CefSwift"),
+                "OwnWindowCapture",
             ],
             exclude: ["cefapp.json"],
             resources: [.copy("Resources/Site")]
@@ -56,6 +64,8 @@ let package = Package(
             dependencies: [
                 .product(name: "CefKit", package: "CefSwift"),
                 .product(name: "CefPasskeys", package: "CefSwift"),
+                .product(name: "CefProtectedMedia", package: "CefSwift"),
+                "OwnWindowCapture",
             ],
             exclude: ["cefapp.json"]
         ),
@@ -66,7 +76,9 @@ let package = Package(
                 .product(name: "CefSwiftUI", package: "CefSwift"),
                 .product(name: "CefChromium", package: "CefSwift"),
                 .product(name: "CefPasskeys", package: "CefSwift"),
+                .product(name: "CefProtectedMedia", package: "CefSwift"),
                 "SystemEngine",
+                "OwnWindowCapture",
             ],
             exclude: ["cefapp.json"],
             // An unpacked extension the extension checks load: a test
