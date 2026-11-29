@@ -14,8 +14,10 @@ CefSwift is a Swift and SwiftUI binding for the official prebuilt
 (CEF). Chromium's tabs, profiles, extensions, bookmarks, history and
 address-bar suggestions are Swift types; your app draws the interface.
 
-<!-- Demo video or GIF of the Browser example goes here. -->
-![The Browser example: a tab rail and toolbar over Chromium's tabs, showing swift.org](docs/images/browser.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/browser-hero-dark.png">
+  <img alt="The Browser example: Chromium's tabs in a SwiftUI sidebar, Chromium's own chrome://extensions page with uBlock Origin Lite, and the extension's button in the SwiftUI toolbar" src="docs/images/browser-hero-light.png">
+</picture>
 
 ## Build a browser
 
