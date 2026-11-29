@@ -30,6 +30,7 @@ extension SelfTest {
         "extensions": extensionProbeChecks,
         "tabResearch": tabResearchProbe,
         "sessionRestore": sessionRestoreProbe,
+        "messageLoop": messageLoopProbeChecks,
     ]
 
     /// Changes the configuration for the probe `name`.
@@ -49,6 +50,8 @@ extension SelfTest {
             configuration.services.systemMediaDecoders = .audio
             // The checks play audio without a click.
             configuration.extraCommandLineSwitches["autoplay-policy"] = "no-user-gesture-required"
+        case "messageLoop":
+            configuration.messageLoop = .chromium
         case "launchPrompts":
             configureLaunchPromptsProbe(&configuration)
         case "extensionSurvey", "extensions":

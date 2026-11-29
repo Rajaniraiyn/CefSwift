@@ -165,6 +165,10 @@ extension CefRuntime {
         /// `allowed_origins` names, and may check which app started it.
         public var nativeMessagingHostDirectories: [URL] = []
 
+        /// Which loop runs Chromium's main-thread work. See
+        /// ``CefRuntime/MessageLoop``.
+        public var messageLoop: CefRuntime.MessageLoop = .external
+
         /// How many helper processes Chromium keeps running, trading memory for
         /// speed and resilience. See ``CefRuntime/ProcessPolicy``.
         public var processPolicy: CefRuntime.ProcessPolicy = .automatic

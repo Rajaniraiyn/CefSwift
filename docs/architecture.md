@@ -187,6 +187,23 @@ Chromium's UI thread is the app's main thread. CEF runs with an external
 message pump driven from the main run loop (`CefMessagePump`), so SwiftUI and
 Chromium share one thread, and the public API is `@MainActor`.
 
+With `Configuration.messageLoop = .chromium`, `CefMessagePump` instead
+calls `cef_run_message_loop()` from a one-shot run loop timer (default
+mode) once `-[NSApplication run]` is running. Chromium's main-thread pump
+(`MessagePumpNSApplication`, chosen because `CefApplication` adopts
+`CrAppProtocol`) finds `NSApp` running and takes events itself with
+`nextEventMatchingMask:` in the default mode, so the app's own loop is
+below it on the stack for the rest of the process. Its work source and
+delayed-work timer are in the common modes. A timer rather than a block
+on the main queue starts it: a block would hold the main queue, and the
+main actor with it, for as long as the loop runs. Quitting closes the
+pages as before, then calls `cef_quit_message_loop()`; the loop returns
+once Chromium's keep-alives are gone, and `terminate:` runs again to shut
+Chromium down. Releasing the last keep-alive makes Chromium post
+`NSApplicationWillTerminateNotification` itself
+(`chrome::HandleAppExitingForPlatform`); CefKit drops that one post, so
+observers hear it once, from AppKit, after `cef_shutdown()`.
+
 CEF calls a few handlers on other threads. Where each arrives, from the C
 API's comments (CEF 158's headers) and checked with `cef_currently_on`
 and thread names at run time (CEF 156):

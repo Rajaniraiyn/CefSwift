@@ -60,7 +60,9 @@ extension CefRuntime {
         /// next asks for work (input, a page, the network or another
         /// process does). A timer of the main thread's own can then run up
         /// to that much late. The default, a quarter of a second, wakes an
-        /// idle app about 4 times a second instead of 30.
+        /// idle app about 4 times a second instead of 30. With
+        /// ``CefRuntime/MessageLoop/chromium`` Chromium wakes itself, and
+        /// this has no effect.
         public var idleMessageLoopInterval: Duration?
 
         public init(reducedOffscreenFrameRate: Int? = 30, idleMessageLoopInterval: Duration? = .milliseconds(250)) {
