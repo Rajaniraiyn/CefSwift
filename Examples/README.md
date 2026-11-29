@@ -302,6 +302,7 @@ Examples/dist/Browser.app/Contents/MacOS/Browser -private YES -addressBarText sw
 | `-showPageInfo YES` | Opens the page info of the first secure page shown. |
 | `-cacheDirectory <path>` | Keeps Chromium's data there instead of in Application Support. |
 | `-processPolicy onDemand\|minimal` | Chooses a `CefRuntime.ProcessPolicy` instead of the `.chrome` preset's `.automatic`. |
+| `-messageLoop external` | Runs Chromium's work through CEF's external message pump instead of Chromium's own loop, for measuring it. |
 
 Minimal and Browser also take `-benchmark YES`: the app prints
 `cefswift-benchmark loaded <seconds since 1970>` when its first page

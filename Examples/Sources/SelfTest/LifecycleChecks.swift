@@ -16,16 +16,124 @@ extension SelfTest {
         await tabGroupChecks(.windowed)
         await tabGroupChecks(.chromeStyle)
         await energyPolicyChecks()
-        await runProbe("messageLoop", label: "Chromium's message loop")
+        await chromiumMessageLoopChecks()
+        await runProbe("messageLoop", label: "CEF's external message pump")
+        await runProbe("stopRun", label: "stop: of the app's run loop")
     }
 
-    /// In a probe started with ``CefRuntime/MessageLoop/chromium``: the
-    /// loop runs inside the app's, pages load and talk to the main thread,
-    /// and the probe's quit checks see Chromium shut down before
-    /// `willTerminate`, once.
+    /// Whether the app's outermost `NSApp.run()` returned (stopRun probe).
+    static var stopRunReturned = false
+
+    /// In a probe with the default ``CefRuntime/MessageLoop/chromium``:
+    /// `stop:` of the app's outermost loop returns from `NSApp.run()` in
+    /// `main`, which runs it again; Chromium's loop starts again under it
+    /// and pages still work.
+    static func stopRunProbeChecks() async {
+        guard let hosted = await HostedBenchmarkPage(.windowed, url: URL(string: "selftest://bench/page.html")!) else {
+            check("a windowed page opens", false)
+            return
+        }
+        _ = try? await hosted.page.waitUntilLoaded(timeout: .seconds(20))
+        NSApp.stop(nil)
+        if let wake = NSEvent.otherEvent(with: .applicationDefined, location: .zero, modifierFlags: [],
+                                         timestamp: 0, windowNumber: 0, context: nil, subtype: 0,
+                                         data1: 0, data2: 0) {
+            NSApp.postEvent(wake, atStart: false)
+        }
+        // Resumes only in the second run.
+        check("stop: returns from the app's NSApp.run()", await waitUntil(timeout: .seconds(10)) { stopRunReturned })
+        check("Chromium's loop is below the app's again", CefRuntime.shared.runsChromiumLoopBelowApplication)
+        let sum = try? await hosted.page.evaluateJavaScript("2 + 3")
+        check("the page answers after run() starts again", sum?.doubleValue == 5, detail: "\(String(describing: sum))")
+        await hosted.close()
+    }
+
+    /// With the default ``CefRuntime/MessageLoop/chromium``, in this app
+    /// (initialized before `NSApp.run()`): Chromium's loop is below the
+    /// app's, as in Chrome, pages work, a nested `-[NSApplication run]`
+    /// keeps Chromium running and ends with `stop:`, and Chromium's own
+    /// timers run on time.
+    static func chromiumMessageLoopChecks() async {
+        check("message loop: Chromium's own loop runs below -[NSApplication run]",
+              CefRuntime.shared.runsChromiumLoopBelowApplication)
+        await messageLoopPageChecks()
+
+        guard let hosted = await HostedBenchmarkPage(.windowed, url: URL(string: "selftest://bench/page.html")!) else {
+            check("message loop: a windowed page opens", false)
+            return
+        }
+        _ = try? await hosted.page.waitUntilLoaded(timeout: .seconds(20))
+        // A nested run of the app's loop, as a modal-style helper would
+        // make, which `stop:` ends while Chromium keeps working inside it.
+        let nested = NestedRun()
+        Task { @MainActor in
+            // Only inside the nested run: stop: of the outer one would end the app.
+            _ = await waitUntil(timeout: .seconds(10)) { nested.started }
+            nested.answered = (try? await hosted.page.evaluateJavaScript("6 * 7"))?.doubleValue
+            guard nested.started, !nested.ended else { return }
+            NSApp.stop(nil)
+            // stop: takes effect after the next event.
+            if let wake = NSEvent.otherEvent(with: .applicationDefined, location: .zero, modifierFlags: [],
+                                             timestamp: 0, windowNumber: 0, context: nil, subtype: 0,
+                                             data1: 0, data2: 0) {
+                NSApp.postEvent(wake, atStart: false)
+            }
+        }
+        // From a run loop timer, not the main queue: inside a main-queue
+        // block the main actor's other work could not run.
+        let start = Timer(fire: Date(), interval: 0, repeats: false) { _ in
+            MainActor.assumeIsolated {
+                nested.started = true
+                NSApp.run()
+                nested.ended = true
+            }
+        }
+        RunLoop.main.add(start, forMode: .default)
+        check("message loop: stop: ends a nested -[NSApplication run]",
+              await waitUntil(timeout: .seconds(10)) { nested.ended })
+        check("message loop: a page answers inside the nested run", nested.answered == 42,
+              detail: "\(String(describing: nested.answered))")
+        check("message loop: Chromium's loop is still below the app's after it",
+              CefRuntime.shared.runsChromiumLoopBelowApplication)
+        let after = try? await hosted.page.evaluateJavaScript("1 + 1")
+        check("message loop: the page still answers after it", after?.doubleValue == 2)
+
+        // A timer Chromium's main thread sets for itself, after the main
+        // thread has been quiet: Chromium wakes for it, nothing polls.
+        var late: [Duration] = []
+        for _ in 0..<5 {
+            try? await Task.sleep(for: .milliseconds(400))
+            let posted = ContinuousClock.now
+            let ran: Duration = await withCheckedContinuation { continuation in
+                CefRuntime.shared.postChromiumTimer(after: .milliseconds(50)) {
+                    continuation.resume(returning: ContinuousClock.now - posted)
+                }
+            }
+            late.append(ran - .milliseconds(50))
+        }
+        late.sort()
+        check("message loop: Chromium's own 50 ms timers run within 20 ms of their time", late[2] < .milliseconds(20),
+              detail: "late \(late)")
+        await hosted.close()
+    }
+
+    /// What happened in the nested run of ``chromiumMessageLoopChecks()``.
+    @MainActor private final class NestedRun {
+        var started = false
+        var ended = false
+        var answered: Double?
+    }
+
+    /// In a probe started with ``CefRuntime/MessageLoop/external``: CEF's
+    /// external pump runs pages, and the probe's quit checks see Chromium
+    /// shut down.
     static func messageLoopProbeChecks() async {
-        check("Chromium's own loop runs inside the app's",
-              await waitUntil { CefRuntime.shared.isRunningChromiumMessageLoop })
+        check("CEF's external pump runs Chromium's work", !CefRuntime.shared.isRunningChromiumMessageLoop)
+        await messageLoopPageChecks()
+    }
+
+    /// Pages load and talk to the main thread at once.
+    static func messageLoopPageChecks() async {
         guard let hosted = await HostedBenchmarkPage(.windowed, url: URL(string: "selftest://bench/animated.html")!) else {
             check("a windowed page opens", false)
             return

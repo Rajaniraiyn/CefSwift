@@ -28,9 +28,9 @@ extension CefRuntime.Configuration {
         case "minimal": configuration.processPolicy = .minimal
         default: break
         }
-        // -messageLoop chromium, for measuring it (design notes, Timers).
-        if UserDefaults.standard.string(forKey: "messageLoop") == "chromium" {
-            configuration.messageLoop = .chromium
+        // -messageLoop external, for measuring CEF's external pump (design notes).
+        if UserDefaults.standard.string(forKey: "messageLoop") == "external" {
+            configuration.messageLoop = .external
         }
         return configuration
     }

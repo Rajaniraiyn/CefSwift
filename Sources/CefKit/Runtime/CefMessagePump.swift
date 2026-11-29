@@ -27,9 +27,16 @@ import Foundation
 /// to 10 ms, until no task is due within that time, so slices that run a
 /// timer are long whatever the timer does.
 ///
-/// With ``CefRuntime/MessageLoop/chromium`` none of that applies: the pump
-/// only starts `cef_run_message_loop()` inside the app's run loop and ends
-/// it when the app quits.
+/// With ``CefRuntime/MessageLoop/chromium`` none of that applies. Chromium
+/// keeps its own run loop source and timer on the main run loop, in the
+/// common modes, and wakes the main thread exactly when work is posted or
+/// comes due; the pump only puts `cef_run_message_loop()` on the stack.
+/// When Chromium starts before the app's run loop, as it does with
+/// `CefSwiftApp`, `-[CefApplication run]` runs Chromium's loop, and
+/// Chromium runs `-[NSApplication run]` inside it: the same stack as
+/// Chrome's, so `stop:` ends the app's loop as it would without Chromium.
+/// Started later, from inside the app's loop, the pump starts Chromium's
+/// loop from a run loop timer instead.
 @MainActor
 final class CefMessagePump {
     /// How often the timer looks after a request.
@@ -54,6 +61,11 @@ final class CefMessagePump {
     private(set) var isRunningChromiumLoop = false
     /// Called once `cef_run_message_loop()` has returned.
     private var chromiumLoopDidEnd: (() -> Void)?
+    /// Whether Chromium's loop runs below `-[NSApplication run]`
+    /// (``runApplication()``) rather than inside it.
+    private(set) var runsUnderApplication = false
+    /// Whether the app asked its outermost run loop to stop (`stop:`).
+    var applicationAskedToStop = false
     /// Whether Chromium is running work right now: code called from here is
     /// inside a CEF callback.
     private(set) var isPerformingWork = false
@@ -69,7 +81,10 @@ final class CefMessagePump {
         startedAt = Date()
         lastBusy = startedAt
         if messageLoop == .chromium {
-            startChromiumLoop()
+            // Before the app's run loop: `-[CefApplication run]` calls
+            // runApplication(). Otherwise from inside it.
+            runsUnderApplication = !NSApp.isRunning
+            if !runsUnderApplication { startChromiumLoop() }
         } else {
             schedule(after: Self.busyInterval)
         }
@@ -103,6 +118,50 @@ final class CefMessagePump {
         }
         RunLoop.main.add(timer, forMode: .default)
         self.timer = timer
+    }
+
+    /// How ``runApplication()`` ended.
+    enum ApplicationLoopEnd {
+        /// The app's `stop:` ended `-[NSApplication run]`.
+        case stopped
+        /// Chromium's loop was quit to terminate; the app's loop runs
+        /// again to finish.
+        case quit
+    }
+
+    /// Whether ``quitChromiumLoop(then:)`` is waiting for the loop to return.
+    var isQuittingChromiumLoop: Bool { chromiumLoopDidEnd != nil }
+
+    /// Whether `-[CefApplication run]` should run Chromium's loop.
+    var wantsToRunApplication: Bool {
+        isRunning && messageLoop == .chromium && runsUnderApplication && !isRunningChromiumLoop
+    }
+
+    /// Runs Chromium's loop, which finds `NSApp` not running and runs
+    /// `-[NSApplication run]` inside itself, as in Chrome
+    /// (`MessagePumpNSApplication::DoRun`). Called by
+    /// `-[CefApplication run]`. Returns when that ends: through the app's
+    /// `stop:`, or through ``quitChromiumLoop(then:)``, whose `didEnd` is
+    /// then queued for the app's loop.
+    func runApplication() -> ApplicationLoopEnd {
+        applicationAskedToStop = false
+        while true {
+            isRunningChromiumLoop = true
+            cef_run_message_loop()
+            isRunningChromiumLoop = false
+            if let didEnd = chromiumLoopDidEnd {
+                chromiumLoopDidEnd = nil
+                DispatchQueue.main.async { didEnd() }
+                return .quit
+            }
+            if applicationAskedToStop || !isRunning {
+                applicationAskedToStop = false
+                return .stopped
+            }
+            // Chromium ended its loop by itself: nothing would run its
+            // work any more, so it starts again.
+            CefLog.error("CefSwift: Chromium's message loop returned unasked; starting it again")
+        }
     }
 
     /// Asks Chromium's own loop to return, which it does once every
