@@ -201,7 +201,7 @@ Common options:
 | `enterprisePolicy` | Whether Chromium applies administrator-managed policies, and from which preferences domain. See [Enterprise policies](#enterprise-policies). |
 | `authenticationPrompt` | Who asks for HTTP sign-in credentials. See [HTTP authentication](#http-authentication). |
 | `services.protectedMedia` | Whether Chromium fetches Google's Widevine CDM for protected (DRM) media: `.automatic`, `.disabled` (the `.embedded` preset), or `.preinstalled(widevineDirectory:)`. See [Playing streaming services](#playing-streaming-services). |
-| `services.systemMediaDecoders` | **Experimental**, empty by default: `.audio` plays AAC, AC-3, E-AC-3 and Apple Lossless with macOS's decoders, in a sandboxed XPC service the `systemMediaDecoders` capability adds. See [System media decoders](#system-media-decoders). |
+| `services.systemMediaDecoders` | **Experimental**, empty by default: `.audio` plays AAC, AC-3, E-AC-3 and Apple Lossless with macOS's decoders, `.video` H.264 and HEVC (re-encoded as VP9), in a sandboxed XPC service the `systemMediaDecoders` capability adds. See [System media decoders](#system-media-decoders). |
 | `rootCacheDirectory` | Where Chromium keeps its data: `Local State`, the default profile in `Default`, each persistent profile in `Profile-<id>` beside it. Defaults to `~/Library/Application Support/<bundle ID>/CefSwift`. See [Profiles](#profiles). |
 | `persistsSessionCookies` | Whether session cookies survive a relaunch. |
 | `localization`, `acceptLanguages` | The language of Chromium's own interface, and the languages pages are offered. See [Languages](#languages). |
@@ -4255,9 +4255,9 @@ CefSwift's changes them, and some need a different Chromium build:
   `canPlayType('video/mp4; codecs="avc1.42E01E"')` returns `""` where Chrome
   returns `"probably"`. Adding them takes a CEF build with
   `proprietary_codecs` and the licenses that come with them. The
-  experimental `services.systemMediaDecoders = .audio` answers
-  `"probably"` for AAC and the other system audio codecs, and still `""`
-  for H.264 and HEVC; [System media decoders](#system-media-decoders)
+  experimental `services.systemMediaDecoders` answers `"probably"` for
+  AAC and the other system audio codecs with `.audio`, and for H.264 and
+  HEVC with `.video`; [System media decoders](#system-media-decoders)
   lists what else a page can tell from it.
 - **Google services**: no Google network voices for speech synthesis
   (Chrome lists about 20 more), no Safe Browsing, sync or Chrome's own
@@ -4402,8 +4402,8 @@ FairPlay:
 |---|---|---|
 | DRM | Widevine, downloaded from Google at run time; Clear Key | FairPlay Streaming; Clear Key |
 | Widevine level | Software (L3), host not verified (no VMP) | — |
-| Video codecs | VP8, VP9, AV1 (no H.264 or HEVC) | H.264, HEVC, VP9, AV1 |
-| Audio codecs | Opus, MP3 and other open formats (no AAC) | AAC and the open formats |
+| Video codecs | VP8, VP9, AV1; clear H.264 and HEVC only with the experimental [system media decoders](#system-media-decoders) | H.264, HEVC, VP9, AV1 |
+| Audio codecs | Opus, MP3 and other open formats; clear AAC only with the system media decoders | AAC and the open formats |
 | Needs | Nothing for test streams and services that accept L3 | Nothing: no entitlement, licence or signing |
 | Plays Netflix-class services | No: they require VMP | Yes, as Safari does (see [Services](#services)) |
 
@@ -4456,7 +4456,10 @@ Browser example, and services that do not require a verified host.
 patent-licensed, and Chromium includes them only in Google Chrome. Content
 that offers only those codecs does not play in Chromium here, protected or
 not. Enabling them takes a CEF built with `proprietary_codecs=true
-ffmpeg_branding=Chrome`, which CefSwift does not use.
+ffmpeg_branding=Chrome`, which CefSwift does not use. The experimental
+[system media decoders](#system-media-decoders) play clear AAC, H.264 and
+HEVC with macOS's decoders, at a cost for video; encrypted media in those
+codecs still does not play.
 
 **Verified Media Path.** Widevine on desktop has a second requirement that
 the major services enforce: the browser binary that hosts the CDM must carry
@@ -4556,8 +4559,8 @@ own agreement; there is no other DRM a third-party macOS browser can adopt.
 
 `services.systemMediaDecoders = .audio` plays audio in codecs CEF's builds
 leave out, with the decoders macOS ships: AAC (LC, HE-AAC, HE-AAC v2,
-xHE-AAC), Apple Lossless, AC-3 and E-AC-3. It is experimental, off by
-default and app-wide. Decoding happens in CefSwift's media service, an XPC
+xHE-AAC), Apple Lossless, AC-3 and E-AC-3; `.video` adds clear H.264 and
+HEVC (**Video**, below). It is experimental, off by default and app-wide. Decoding happens in CefSwift's media service, an XPC
 service in the App Sandbox, which the `systemMediaDecoders` capability puts
 in the bundle; without it the option does nothing and pages see what they
 would without it (`CefRuntime.shared.capabilities.hasSystemMediaService`).
@@ -4584,7 +4587,7 @@ example (`-features systemaudio`) and SelfTest's `systemMedia` group:
 | `playbackRate` 0.5 and 2 | Yes | The element's clock runs at the rate asked (0.4998 and 2.004 measured). |
 | The same, cross-origin with `crossorigin` and a CORS response | Yes | |
 | Cross-origin media without CORS | No | Refused before any fetch, so nothing becomes readable that was not; the page gets Chromium's error. |
-| H.264 or HEVC video, and MSE types that mix `avc1` with AAC | No | `isTypeSupported` and `canPlayType` stay false and `""`. |
+| H.264 or HEVC video, and MSE types that mix `avc1` with AAC | Only with `.video` | Without it, `isTypeSupported` and `canPlayType` stay false and `""`. With it, see **Video** below. |
 | Encrypted media (EME) | Untouched | Clear Key and Widevine behave as without the option. |
 | `MediaSource` in a worker (`MediaSourceHandle`) | No | Only documents' main worlds get the shim. |
 
@@ -4612,11 +4615,57 @@ One service process decodes for every page of the app; a crash in it fails
 the appends waiting on it (the page sees a decode error) and the next
 append starts it again.
 
-**Video.** H.264 and HEVC stay unplayable: Chromium decodes neither
-through MSE or WebCodecs, and no route to show them keeps the page's
-element as it is at a cost worth paying yet. [Design
-notes](design-notes.md#system-video-decoders-measured-not-built) record
-the routes measured; such pages belong in WebKit.
+**Video.** `.video` plays clear H.264 and HEVC. Chromium decodes
+neither, so the media service decodes them with VideoToolbox, in
+hardware, and the page gets the frames one of two ways:
+
+- **Direct**, for a `<video>` without native controls: the decoded frames
+  go to the element through a `MediaStreamTrackGenerator`, and a clock
+  element of the shim's plays the sound and keeps the time; the page's
+  element answers for it (`currentTime`, `paused`, `buffered`, `play()`,
+  the media events).
+- **VP9**, for an element with `controls` (a MediaStream's controls are a
+  live stream's), and for a MediaSource page that asked about VP8, VP9 or
+  AV1 first: the renderer encodes each frame again as VP9 with Chromium's
+  encoder and appends that to a native `vp09` `SourceBuffer`, so the
+  element, its clock, controls, full screen and picture in picture are
+  Chromium's own. `CEFSWIFT_DIRECT_VIDEO=0` in the app's environment
+  sends all video this way.
+
+Either way page content above the video stays above it.
+
+```swift
+var configuration = CefRuntime.Configuration.chrome
+configuration.services.systemMediaDecoders = [.audio, .video]
+```
+
+| Content | Plays | Notes |
+|---|---|---|
+| `<video>` with an `.mp4`, `.m4v` or `.mov` of H.264 (`avc1`, `avc3`) or HEVC (`hvc1`, `hev1`), with or without AAC | Yes | Under the origin rule above. Each frame shows the frame its clock is at; seeking lands on the frame asked for. Every track must be one the shim plays: a file whose sound is Opus, say, stays Chromium's and fails. |
+| MSE `video/mp4` with H.264 or HEVC, one buffer each for video and audio (as YouTube's and DASH players do) | Yes | One native append per page append, as for audio. |
+| MSE `video/mp4; codecs="avc1…, mp4a…"`, video and AAC in one buffer (as hls.js does for muxed fragmented MP4) | Yes | The native buffer is `vp09` and `flac` in one; the page sees one buffer. |
+| A video codec with an audio codec Chromium plays in one type (`avc1, opus`) | No | Stays Chromium's. |
+| Encrypted H.264 or HEVC (EME), FairPlay | No | FairPlay video stays in WebKit ([WebKit and FairPlay](#webkit-and-fairplay)). |
+
+**What video costs.** Playing 1080p at 30 frames a second on an Apple
+M2, with no frames dropped and, in most runs, every frame within 20 ms
+of the sound,
+took about 1.15 times the instructions of WebKit's processes and twice
+their memory by the direct route, and about seven times their CPU and
+three and a half times its memory by the VP9 route, whose picture is also
+lossy a second time (0.1 bit a pixel a frame, 6 Mb/s at 1080p30); [design
+notes](design-notes.md#frames-as-iosurfaces-measured) have the numbers. For long or high-resolution viewing, or on battery,
+WebKit is the better engine for such a page (the Browser example's
+WebKit tabs); `.video` is for pages that must stay in Chromium.
+
+**What a page can observe of video.** `MediaSource.isTypeSupported` and
+`canPlayType` answer yes for H.264 and HEVC; the `SourceBuffer` is
+Chromium's own of type VP9 (its `videoTracks` and error messages say VP9);
+by the direct route the media events are untrusted, `captureStream()` has
+no audio track, and picture in picture's buttons act on the picture alone;
+`MediaCapabilities.decodingInfo` reports such a configuration as not power
+efficient; the first frame comes later than natively (0.2 to 0.3 s by the direct route, 0.5 to 0.8 s by VP9, with
+the service running) and appends of video take as long as their encode.
 
 **What a page can observe.** The replaced functions are native functions
 that call the shim, so `Function.prototype.toString` prints `function

@@ -64,7 +64,13 @@ final class CefAppContext: @unchecked Sendable {
             // The system media decoders: renderers install the media shim
             // only with this switch, and only when the app has the service.
             if owner.usesSystemMediaDecoders {
-                CefCommandLine.borrowing(commandLine) { $0.appendSwitch(CefMediaMessage.rendererSwitch) }
+                let kinds = owner.configuration.services.systemMediaDecoders.switchValue
+                CefCommandLine.borrowing(commandLine) { $0.appendSwitch(CefMediaMessage.rendererSwitch, value: kinds) }
+                // Renderers connect to the frame port before their sandbox
+                // is sealed (CefMediaFramePorts).
+                if owner.configuration.services.systemMediaDecoders.contains(.video), let name = CefMediaFramePorts.shared.start() {
+                    CefCommandLine.borrowing(commandLine) { $0.appendSwitch(CefMediaFramePorts.rendererSwitch, value: name) }
+                }
             }
             guard !owner.customSchemes.isEmpty else { return }
             // CEF does not tell subprocesses about app-registered schemes;

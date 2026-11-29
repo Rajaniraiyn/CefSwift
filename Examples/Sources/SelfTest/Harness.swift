@@ -210,6 +210,7 @@ extension SelfTest {
         "lifecycle": .seconds(180),
         "systemMedia": .seconds(120),
         "fairPlay": .seconds(120),
+        "systemVideo": .seconds(330),
         "profileStorage": .seconds(240),
         "profilePolicy": .seconds(150),
         "systemPrompts": .seconds(150),

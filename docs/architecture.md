@@ -1148,6 +1148,56 @@ renderer                   one native appendBuffer per page append  Chromium's o
   the planes that become FLAC's verbatim subframes; the browser process
   hands the payload's memory to XPC without a copy and the service's
   segments to a shared memory region with one.
+- Video (`.video`, the switch's value `audio,video`) takes the same path
+  with `cefswift.media.decodeVideo`: the service decodes H.264 or HEVC
+  with `VTDecompressionSession` and replies with the frames as
+  `IOSurface`s, which XPC moves without a copy. The browser process
+  passes the surfaces on to the renderer that asked, also without a copy,
+  over a Mach port of the renderer's (below); a renderer without one gets
+  each frame copied into the reply's shared memory, after which the
+  service may reuse them (`releaseFrames`). The renderer encodes the frames as VP9
+  with WebCodecs (`video.js`), writes fragmented MP4 itself (`fmp4.js`)
+  and appends it to a native `vp09` `SourceBuffer`; a buffer of video and
+  AAC is one native `vp09,flac` buffer whose FLAC track is the service's,
+  renumbered. [Design notes](design-notes.md#the-re-encoding-route-built)
+  have the costs.
+- By default (`direct` in the switch's value) a `<video>` without
+  native controls skips the VP9 encode (`presenter.js`): its `srcObject`
+  is a `MediaStreamTrackGenerator` the shim writes the decoded frames to,
+  and a clock element the shim makes, never in the document, plays the
+  page's MediaSource (or the shim's, for a file) with the sound and a
+  placeholder VP9 track of 64×64 black key frames at the source's times.
+  The page's element forwards its time, state, methods and media events
+  to the clock element. The frames are written by a worker the shim
+  starts (from a `blob:` URL), which holds the generator's stream: the
+  main thread copies each frame into a `VideoFrame` a little ahead and
+  transfers it, with the clock's time and the animation frames' times,
+  and the worker writes it halfway between two refreshes when it is due.
+  Where a page's CSP refuses the worker, the main thread writes the
+  frames at animation frames. [Design
+  notes](design-notes.md#the-direct-route-measured) have the costs and
+  what a page can tell.
+- The frame port: CEF's process messages carry bytes, and a sealed
+  renderer can look no Mach service up. So with `.video` the browser
+  process registers a bootstrap name (`CefMediaFramePorts`, passed in
+  the `cefswift-media-frames` switch), and each renderer, in
+  `CefHelperStartup` before it seals its sandbox, makes a receive right
+  and sends a send right to it there; the browser process keeps it only
+  from a child of its own (the message's audit token). A `decodeVideo`
+  request carries the renderer's process identifier; the reply's frames
+  go to that port, one Mach message each with the surface's port, ahead
+  of the CEF message with their times and the `surfaces` marker. The
+  renderer (`MediaFrames`) looks each surface up, marks it in use
+  (`IOSurfaceIncrementUseCount`, which keeps the decoder's pool from
+  reusing it), and hands the page script a handle; the script copies the
+  frame into an ArrayBuffer only when it shows or encodes it
+  (`copyFrame`), so frames decoded ahead stay in the service's surfaces.
+  The service releases a reply's frames when the stream's next request
+  arrives, by which time the renderer holds them.
+- `cefswift.media.prepare`, sent by the shim when a page sets a media
+  file as a `src` or asks about a type the shim plays, starts the
+  service and opens one VideoToolbox session there, which the first
+  frame would otherwise wait for.
 
 `PageScripting` is the extension behind bridges, user scripts and
 `evaluateJavaScript`:
