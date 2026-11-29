@@ -44,7 +44,10 @@ Scenarios, for each browser:
    one page, as the page reports it. `first`: a new, empty profile each
    run. `relaunch`: one profile, after a discarded warm-up run. The
    system's file cache is warm in both (clearing it needs root: pass
-   `--purge` to run `sudo purge` before each first-launch run).
+   `--purge` to run `sudo purge` before each first-launch run). Every
+   browser is started the same way for these runs, by `open -n -a` with
+   its arguments; the CefSwift browser gets no FIFO here, and is quit by
+   its pid as the others are.
 2. Footprint (`tabs`): a relaunch with 1, 10 and 16 tabs, one per page.
    Chrome loads a background tab opened from the command line only once it
    is shown, so in Chromium browsers the script shows each tab once over
@@ -444,6 +447,18 @@ class CefSwift(Browser):
                 "-memorySaver", "off", "-restoresWindowsOnLaunch", "NO",
                 "-ApplePersistenceIgnoreState", "YES", *self.extra]
 
+    def open_for_launch(self, urls, profile):
+        """Started as the other browsers are, without the FIFO and output
+        files: `open` handing standard input and output to the app put
+        about 40 ms (the median of ten) before its first page. A launch
+        run needs no commands; `quit` then ends it by its pid."""
+        clear_previous_session(profile)
+        arguments = self.launch_arguments(urls, profile, False)
+        arguments = arguments[2:] if arguments[:2] == ["-benchmark", "YES"] else arguments
+        started = time.time()
+        subprocess.run(["open", "-n", "-a", str(self.app), "--args", *arguments], check=True)
+        return started, self.find_main(profile)
+
     def open(self, urls, profile, discardable=False):
         clear_previous_session(profile)
         if discardable:
@@ -487,9 +502,9 @@ class CefSwift(Browser):
         if self.fifo is not None:
             os.close(self.fifo)
             self.fifo = None
-        deadline = time.time() + 30
-        while time.time() < deadline and pid_alive(main):
-            time.sleep(0.1)
+            deadline = time.time() + 30
+            while time.time() < deadline and pid_alive(main):
+                time.sleep(0.1)
         terminate(main)
 
 
@@ -672,7 +687,8 @@ def measure_launch(browser, beacons, port, profile, timeout, loads=None):
     if loads is not None:
         loads.append(load)
     run = run_id(browser, "launch")
-    started, main = browser.open([pages.url(1, port, run)], profile)
+    opener = getattr(browser, "open_for_launch", browser.open)
+    started, main = opener([pages.url(1, port, run)], profile)
     try:
         events = wait_for(beacons, run, 1, "fcp", timeout)
         if not events:

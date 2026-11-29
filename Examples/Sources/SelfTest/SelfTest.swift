@@ -185,6 +185,7 @@ enum SelfTest {
         ("offscreen", offscreenPageChecks),
         ("hosting", hostingChecks),
         ("tooltips", tooltipChecks),
+        ("input", inputChecks),
         ("popups", popupBlockingChecks),
         ("externalProtocols", externalProtocolChecks),
         ("backForward", backForwardChecks),
@@ -222,6 +223,7 @@ enum SelfTest {
         ("serviceHosts", serviceHostChecks),
         ("serviceCalls", serviceCallChecks),
         ("settingsServices", settingsServiceChecks),
+        ("chromiumSettings", chromiumSettingsChecks),
         // After the history checks: the pages these visit would crowd the
         // probe out of the most-visited tiles.
         ("nativeUI", nativeUIChecks),

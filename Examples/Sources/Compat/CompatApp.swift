@@ -2,6 +2,7 @@ import AppKit
 @_spi(Testing) import CefKit
 import CefPasskeys
 import CefProtectedMedia
+import OwnWindowCapture
 
 /// Shows one page in one kind of host with one set of CefSwift features
 /// turned on, for the web-compatibility matrix (`Scripts/compat-matrix.py`).
@@ -173,13 +174,12 @@ enum CompatApp {
                 print("compat script failed: \(error)")
             }
         }
-        if let path = defaults.string(forKey: "capture"),
-           let number = (window ?? pageWindow?.window)?.windowNumber {
-            let capture = Process()
-            capture.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-            capture.arguments = ["-x", "-o", "-l", String(number), path]
-            try? capture.run()
-            capture.waitUntilExit()
+        if let path = defaults.string(forKey: "capture"), let captured = window ?? pageWindow?.window {
+            if let image = await OwnWindowCapture.image(of: captured) {
+                OwnWindowCapture.writePNG(image, to: URL(fileURLWithPath: path))
+            } else {
+                print("compat capture failed: \(OwnWindowCapture.unavailableReason ?? "no picture of the window")")
+            }
         }
         if let script = defaults.string(forKey: "printValue") {
             do {

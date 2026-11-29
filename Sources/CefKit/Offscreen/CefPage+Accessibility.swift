@@ -159,7 +159,7 @@ extension CefPage {
             return await scrollAccessibilityNodeToVisible(node)
         case .press:
             guard let point = await visibleCenter(of: node) else { return false }
-            click(at: point, button: .left)
+            offscreenClick(at: point, button: .left)
             return true
         case .showMenu:
             guard let point = await visibleCenter(of: node) else { return false }
@@ -279,11 +279,11 @@ extension CefPage {
         // Frames other than the main one are out of the DevTools session's
         // reach; a click focuses a text field without changing it.
         guard node.isEditable || node.isRichlyEditable, let point = await visibleCenter(of: node) else { return false }
-        click(at: point, button: .left)
+        offscreenClick(at: point, button: .left)
         return true
     }
 
-    private func click(at point: CGPoint, button: CefMouseButton) {
+    private func offscreenClick(at point: CGPoint, button: CefMouseButton) {
         sendMouseMove(to: point)
         sendMouseDown(at: point, button: button, clickCount: 1)
         sendMouseUp(at: point, button: button, clickCount: 1)

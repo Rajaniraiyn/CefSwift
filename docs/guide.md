@@ -195,7 +195,7 @@ Common options:
 | `extensions` | Extensions the app installs: `.webStore(id)`, `.package(at:id:version:)`, `.unpacked(at:)`. See [Extensions](#extensions). |
 | `nativeMessagingHostDirectories` | Directories of native messaging hosts extensions may use, besides Chromium's own; `.chrome` lists Google Chrome's and Chromium's. See [Native messaging hosts](#native-messaging-hosts). |
 | `processPolicy` | How many helper processes Chromium keeps running. See [Footprint and launch time](#footprint-and-launch-time). |
-| `enabledFeatures`, `disabledFeatures` | Chromium feature names, passed as `--enable-features` and `--disable-features`. CefKit turns off `RemoteCoreAnimationAPI`, with which no page Chromium draws itself reaches the screen on macOS 27.2 ([why](architecture.md#presenting-pages)); listing it in `enabledFeatures` turns it back on. `CADisplayLinkInGpu` in `enabledFeatures` makes frames follow the display's refresh exactly, as in Chrome, but windowed pages then show white bars while an animation grows them ([measured](design-notes.md#closing-the-gaps-to-chrome)). |
+| `enabledFeatures`, `disabledFeatures` | Chromium feature names, passed as `--enable-features` and `--disable-features`. `CADisplayLinkInGpu` in `enabledFeatures` makes frames follow the display's refresh exactly, as in Chrome, but windowed pages then show white bars while an animation grows them ([measured](design-notes.md#closing-the-gaps-to-chrome)). |
 | `safeStorage`, `keychainItem` | Whether Chromium uses the keychain, and which item. See [Keychain access](#keychain-access). |
 | `services`, `network`, `privacy`, `security`, `credentials` | Component updates, protected media, translation and system notifications; preloading and DNS over HTTPS; third-party cookies and hyperlink auditing; HTTPS-First; password saving and autofill. See [Services and privacy](#services-and-privacy). |
 | `enterprisePolicy` | Whether Chromium applies administrator-managed policies, and from which preferences domain. See [Enterprise policies](#enterprise-policies). |
@@ -3438,6 +3438,8 @@ For a browser's own settings screens, CefChromium also reaches what
 Chromium's settings pages change:
 
 ```swift
+import CefChromium
+
 let profile = CefProfile.default
 
 // Sites with a zoom level of their own (chrome://settings/content/zoomLevels)
@@ -3454,6 +3456,26 @@ try await profile.browsingData.clear([.cookiesAndSiteData, .cache], in: .lastHou
 // The password manager (chrome://password-manager)
 let saved = try await profile.passwords.list()
 try await profile.passwords.add(url: URL(string: "https://example.com")!, username: "me", password: "…")
+
+// Cameras and microphones, for a device picker (chrome://settings/content/camera)
+let cameras = try await profile.captureDevices.list(.camera)
+if let camera = cameras.devices.first { try await profile.captureDevices.setPreferred(camera, for: .camera) }
+
+// Sites that handle a scheme (chrome://settings/handlers)
+for handler in try await profile.protocolHandlers.list().handlers { print(handler.scheme, handler.host) }
+
+// Autofill: addresses read and written, payment cards read without their numbers
+try await profile.autofill.save(CefAutofill.Address(fields: [.fullName: "Ada Lovelace", .email: "ada@example.com"]))
+let addresses = try await profile.autofill.addresses()
+let cards = try await profile.autofill.paymentCards()   // "Visa ••••1111"
+
+// Fonts and languages Chromium offers; the choices are preferences
+let fonts = try await profile.chromiumSettings.fonts()
+let languages = try await profile.chromiumSettings.languages()
+try profile.preferences.set("Helvetica", for: .sansSerifFontFamily)
+
+// Every Chromium tab's lifecycle (chrome://discards)
+for tab in try await CefTabLifecycle.tabs() { print(tab.title, tab.state, tab.discardCount) }
 ```
 
 | API | Chromium's service | Host |
@@ -3462,6 +3484,11 @@ try await profile.passwords.add(url: URL(string: "https://example.com")!, userna
 | `searchEngines` | Its search-engines handler (`getCategorizedTemplateUrls`), read only | `chrome://settings` |
 | `browsingData` | Its clear-browsing-data handler (`clearBrowsingData`), Chromium's `BrowsingDataRemover` | `chrome://settings` |
 | `passwords` | `chrome.passwordsPrivate` | `chrome://password-manager` |
+| `captureDevices` | Its media-devices handler (`initializeCaptureDevices`, `setPreferredCaptureDevice`) | `chrome://settings` |
+| `protocolHandlers` | Its protocol-handlers handler (`observeProtocolHandlers`, `setDefault`, `removeHandler`, `setHandlersEnabled`) | `chrome://settings` |
+| `autofill` | `chrome.autofillPrivate` | `chrome://settings` |
+| `chromiumSettings` | Its font handler (`fetchFontsData`) and `chrome.languageSettingsPrivate` | `chrome://settings` |
+| `CefTabLifecycle` | `discards.mojom.DetailsProvider` | `chrome://discards` |
 
 These are WebUI message handlers rather than Mojo interfaces: the service
 host defines `cr.webUIResponse` and `cr.webUIListenerCallback`, which the
@@ -3480,7 +3507,7 @@ Some calls work only from a page in a window that shows, and are left out:
 | A password itself (`requestPlaintextPassword`) | Asks the user to authenticate with macOS, and never answered in 120 s |
 | Clearing one site group (`clearSiteGroupDataAndCookies`) | Ended the browser process given an origin instead of Chromium's grouping key |
 | Site permissions through the site-settings handler | Ended the browser process for an unknown type name; `profile.siteSettings` covers them through CEF |
-| Camera and microphone lists (`initializeCaptureDevices`) | Answered with empty lists in an app without camera and microphone access |
+| Payment cards' numbers, and saving or removing a card | Left out by design: `paymentCards()` copies only the label, name, network and expiry out of the host |
 
 All of them work from `chrome://settings` or `chrome://password-manager`
 shown in a Chrome-style window, where the user makes the choice.
@@ -3490,8 +3517,15 @@ in its original profile; the methods throw. A zoom level is saved by
 zooming a page on the site (`CefPage.zoomLevel`); the handler can only
 list and remove them. Removing one returns the site's open pages to the
 default zoom, and CefKit reads their `zoomLevel` back. `changes` on
-`zoomLevels`, `searchEngines` and `passwords` reports changes while their
-host runs. Alloy-style pages (`CefWebView`) do not use the password
+`zoomLevels`, `searchEngines`, `passwords`, `captureDevices`,
+`protocolHandlers` and `autofill` reports changes while their host runs.
+Chromium saves no address while `fillsAddresses` is off. The preferred
+camera and microphone are the ones Chromium picks when a page asks for
+none by `deviceId`; listing them asks macOS for nothing.
+`CefTabLifecycle` lists Chrome-style pages and `CefChromeWindow` tabs, of
+every profile; Alloy-style pages have no Chromium tab. Warm-call
+latencies are in
+[Settings services, measured](design-notes.md#settings-services-measured). Alloy-style pages (`CefWebView`) do not use the password
 manager; Chrome-style pages fill and save with it.
 
 Measured with an AppKit probe on CEF 158.0.6 (M2, macOS 27.2.1, AC power,
@@ -3950,6 +3984,48 @@ list, and, on managed Macs, the administrator's policies. Extensions run
 in incognito only when allowed, one by one; they never run in Alloy-style
 pages' own interface, but their content scripts and network rules do
 apply to pages there.
+
+## Input events
+
+`CefPage` sends clicks, keys, scrolls and gestures straight to a page's
+web content, with CEF's portable input events. The same calls drive a
+windowed page, a Chrome-style one and an offscreen one, with no AppKit
+events, no DevTools session, and events the page sees as trusted
+(`isTrusted`), so automation and agents can drive any page:
+
+```swift
+page.hostViewDidBecomeKey()                    // keys go to the focused page
+page.click(at: CGPoint(x: 120, y: 105))        // points from the view's top-left
+page.typeText("Ada Lovelace")
+page.press(.enter)
+page.press(CefKeyboardInputEvent.Key("a"), modifiers: [.command])
+page.scroll(at: CGPoint(x: 200, y: 200), by: CGVector(dx: 0, dy: -300))   // down
+
+// One event at a time, with every field:
+page.send(CefMouseInputEvent(.down, at: CGPoint(x: 10, y: 10), button: .right, clickCount: 1))
+page.send(CefGestureInputEvent(.pinchUpdate, at: CGPoint(x: 200, y: 200), scale: 1.1))
+```
+
+- Positions are points from the top-left of the page's view. The screen
+  position each event also carries is worked out from the view's window.
+- Keys carry their identity and text as they are (Chromium's DOM code and
+  DOM key), so the result does not depend on the Mac's keyboard layout.
+  `typeText(_:)` sends a key down, a character and a key up per
+  character; a US keyboard's key for it gives `KeyboardEvent.code`.
+  `CefKeyboardInputEvent(_:)` converts an `NSEvent` with Chromium's own
+  mapping and the current layout.
+- Events go to web content only: no AppKit control, menu or input method
+  sees them. Command-A reaches the page's key listeners, and does not
+  select all, which on the Mac is the Edit menu's work; use `selectAll()`.
+- Chromium routes input by hit-testing what the page has drawn, and
+  drops events sent before the page's first frames.
+
+How long events take to reach a page is in
+[Portable input events, measured](design-notes.md#portable-input-events-measured).
+
+The offscreen methods (`sendMouseMove(to:modifiers:)` and the rest, see
+[Offscreen rendering](#offscreen-rendering)) remain for hosts that
+forward AppKit events to an offscreen page.
 
 ## DevTools
 
@@ -4999,11 +5075,12 @@ measure the Browser example beside Chrome and Helium on an 8 GB M2; there:
   `.connectedToDevice`, and Chromium tells tabs apart only by
   address and title, so Chrome-style tabs showing the same page under the
   same title cannot be discarded (`.unknown`) until one of them moves on.
-- CefKit turns Chromium's `RemoteCoreAnimationAPI` feature off: with it
-  on, no page Chromium draws itself (windowed views, `CefWindow`,
-  `CefChromeWindow`) reaches the screen on macOS 27.2, though the page
-  renders. Offscreen pages draw either way. Listing the feature in
-  `enabledFeatures` turns it back on
+- A picture an app takes of its own window (`CGWindowListCreateImage`)
+  has no page Chromium draws itself (windowed views, `CefWindow`,
+  `CefChromeWindow`): Chromium's GPU process draws those pages into the
+  window through the remote Core Animation API, and such a picture leaves
+  out what another process draws. The screen has them; a picture from
+  `screencapture -l` or ScreenCaptureKit does too
   ([architecture](architecture.md#presenting-pages)).
 - DevTools opens in a window of its own; there is no docked DevTools.
   Measured with CEF 156.0.28: `show_dev_tools` given a parent view (which

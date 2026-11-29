@@ -2,30 +2,10 @@ import AppKit
 import ImageIO
 import UniformTypeIdentifiers
 
-/// Pictures of the app's own windows as the window server composites them,
-/// Chromium's layers included, for `Gallery -animationShots`.
-///
-/// `CGWindowListCreateImage` of a window of the calling process needs no
-/// screen-recording permission; the macOS 15 SDK and later mark it
-/// unavailable to Swift, so it is looked up at run time. Never use it for
-/// other apps' windows: that is what needs the permission.
+/// Contact sheets and layer descriptions for `Gallery -animationShots`;
+/// the pictures come from `OwnWindowCapture`.
 @MainActor
 enum WindowCapture {
-    private typealias CreateImage = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
-
-    private static let createImage: CreateImage? = {
-        guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return nil }
-        return unsafeBitCast(symbol, to: CreateImage.self)
-    }()
-
-    /// `window` as it is on screen, at its backing scale; nil when the
-    /// window server gives nothing.
-    static func image(of window: NSWindow) -> CGImage? {
-        guard let createImage, window.windowNumber > 0 else { return nil }
-        // kCGWindowListOptionIncludingWindow, kCGWindowImageBoundsIgnoreFraming | kCGWindowImageBestResolution
-        return createImage(.null, 1 << 3, UInt32(window.windowNumber), 1 << 0 | 1 << 3)?.takeRetainedValue()
-    }
-
     static func writePNG(_ image: CGImage, to url: URL) {
         guard let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)
         else { return }

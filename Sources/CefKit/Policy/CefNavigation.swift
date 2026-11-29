@@ -82,6 +82,8 @@ public enum CefTerminationReason: Sendable, Equatable {
     case launchFailed
     /// The process failed a code-integrity check. Windows only.
     case integrityFailure
+    /// Chromium ended the process to reclaim memory.
+    case evictedForMemory
 
     init(cefValue: cef_termination_status_t) {
         switch cefValue {
@@ -90,6 +92,7 @@ public enum CefTerminationReason: Sendable, Equatable {
         case TS_PROCESS_OOM: self = .outOfMemory
         case TS_LAUNCH_FAILED: self = .launchFailed
         case TS_INTEGRITY_FAILURE: self = .integrityFailure
+        case TS_EVICTED_FOR_MEMORY: self = .evictedForMemory
         default: self = .abnormal
         }
     }

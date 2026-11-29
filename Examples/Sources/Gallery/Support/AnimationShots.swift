@@ -1,5 +1,6 @@
 import AppKit
 import CefKit
+import OwnWindowCapture
 
 /// `Gallery -animationShots <directory>`: opens the Animation demo, plays
 /// each of its scenes forward and back, and saves pictures of the window
@@ -51,9 +52,10 @@ enum AnimationShots {
             self.window = window
         }
 
-        func shoot(_ label: String) {
-            guard let directory, let image = WindowCapture.image(of: window) else {
-                print("animationShots: no picture of the window for \(name) \(label)")
+        func shoot(_ label: String) async {
+            guard let directory, let image = await OwnWindowCapture.image(of: window) else {
+                print("animationShots: no picture of the window for \(name) \(label)"
+                      + (OwnWindowCapture.unavailableReason.map { ": \($0)" } ?? ""))
                 return
             }
             shots.append((label, image))
