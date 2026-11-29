@@ -240,7 +240,9 @@ Scripts/compat-matrix.py table --out /tmp/compat
 
 ## SelfTest
 
-End-to-end checks against the real Chromium runtime (`Sources/SelfTest`).
+End-to-end checks against the real Chromium runtime (`Sources/SelfTest`):
+the app (`SelfTest`), its harness (`SelfTestKit`), and the checks in a
+module per area, which a release build compiles in parallel.
 It prints one line per check, quits through `cef_shutdown()`, and exits with
 the number of failures. CI runs it; [CONTRIBUTING](../CONTRIBUTING.md#verify-with-selftest)
 describes running it locally.

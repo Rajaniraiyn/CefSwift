@@ -18,8 +18,9 @@
     "Sources/CefBundling/*",
     "Sources/CefSwiftTool/*",
     "Plugins/*",
-    "Examples/Sources/SelfTest/SelfTest.swift",
-    "Examples/Sources/SelfTest/Harness.swift",
+    "Examples/Sources/SelfTest/SelfTest/*",
+    "Examples/Sources/SelfTest/SelfTestKit/Harness.swift",
+    "Examples/Sources/SelfTest/SelfTestKit/SelfTest.swift",
     ".github/workflows/*",
     "Scripts/select-tests.py",
     "Scripts/test-impact.json",
@@ -65,20 +66,28 @@
     "threads": [],
     "lifecycle": [],
     "frames": [],
-    "compositor": [],
-    "animation": [],
+    "compositor": [
+      "Examples/Sources/SelfTest/SelfTestBenchmarks/Benchmarks+Graphics.swift"
+    ],
+    "animation": [
+      "Examples/Sources/SelfTest/SelfTestBenchmarks/Benchmarks+Graphics.swift"
+    ],
     "visibility": [],
     "resizeEdges": [],
     "graphics": [],
     "accessibility": [],
     "profile": [],
     "profileStorage": [],
-    "profilePolicy": [],
+    "profilePolicy": [
+      "Examples/Sources/SelfTest/SelfTestKit/LocalServerPages.swift"
+    ],
     "responses": [],
     "pageState": [],
     "systemPrompts": [],
     "window": [],
-    "behavior": [],
+    "behavior": [
+      "Examples/Sources/SelfTest/SelfTestKit/EdgePages.swift"
+    ],
     "authentication": [],
     "urlRequest": [],
     "localization": [],
@@ -106,7 +115,9 @@
     "systemEngine": [
       "Examples/Sources/SystemEngine/*"
     ],
-    "passkeys": [],
+    "passkeys": [
+      "Examples/Sources/SelfTest/SelfTestKit/LocalServerPages.swift"
+    ],
     "chromiumTabs": [],
     "chromeWindow": [],
     "tabHosting": [],
@@ -122,13 +133,16 @@
     "devToolsCommands": [],
     "security": [],
     "pageIntegration": [],
-    "discard": [],
+    "discard": [
+      "Examples/Sources/SelfTest/SelfTestKit/Processes.swift"
+    ],
     "contextMenu": [
-      "Examples/Sources/SelfTest/ContextMenuChecks+Behavior.swift"
+      "Examples/Sources/SelfTest/SelfTestBrowser/ContextMenuChecks+Behavior.swift",
+      "Examples/Sources/SelfTest/SelfTestKit/LocalServerPages.swift"
     ],
     "background": [],
     "extensions": [
-      "Examples/Sources/SelfTest/ExtensionSurvey.swift"
+      "Examples/Sources/SelfTest/SelfTestChromium/ExtensionSurvey.swift"
     ]
   }
 }
