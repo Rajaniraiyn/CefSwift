@@ -216,6 +216,7 @@ enum SelfTest {
         ("siteData", siteDataChecks),
         ("processes", processChecks),
         ("pdf", pdfChecks),
+        ("devToolsCommands", devToolsCommandChecks),
         ("security", securityChecks),
         ("pageIntegration", pageIntegrationChecks),
         ("discard", discardChecks),
