@@ -230,7 +230,7 @@ generic executable that `cef bundle` builds.
 | CEF API | CefSwift | Status |
 |---|---|---|
 | `cef_initialize`, `cef_shutdown`, `cef_do_message_loop_work`, `on_schedule_message_pump_work` | `CefRuntime.initialize(configuration:)`, `CefMessagePump`, quitting | Exposed |
-| `cef_run_message_loop`, `cef_quit_message_loop` | `CefRuntime.Configuration.messageLoop` (`.chromium`), quitting | Exposed |
+| `cef_run_message_loop`, `cef_quit_message_loop` | `CefRuntime.Configuration.messageLoop` (`.chromium`, the default), `CefApplication.run()`, quitting | Exposed |
 | `cef_set_nestable_tasks_allowed` | — | Not exposed |
 | `cef_settings_t` | `CefRuntime.Configuration` | Exposed |
 | `cef_app_t.on_before_command_line_processing`, `cef_command_line_t` | `extraCommandLineSwitches`, `onBeforeCommandLineProcessing`, `CefCommandLine` | Exposed |
