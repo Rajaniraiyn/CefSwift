@@ -37,16 +37,21 @@ import UniformTypeIdentifiers
         #expect(dialog.contentTypes == [.plainText])
     }
 
+    /// The settings, not real panels: an `NSOpenPanel` made in a test
+    /// process can block on the panel service for minutes and come back
+    /// null, which aborts the whole run.
     @MainActor @Test func panelsFollowTheMode() {
-        let folder = CefFileDialogPresenter.makePanel(for: CefFileDialog(mode: .openFolder))
-        #expect((folder as? NSOpenPanel)?.canChooseDirectories == true)
-        #expect((folder as? NSOpenPanel)?.canChooseFiles == false)
-        let multiple = CefFileDialogPresenter.makePanel(for: CefFileDialog(mode: .openMultiple))
-        #expect((multiple as? NSOpenPanel)?.allowsMultipleSelection == true)
-        let save = CefFileDialogPresenter.makePanel(for: CefFileDialog(
+        let folder = CefFileDialogPresenter.configuration(for: CefFileDialog(mode: .openFolder))
+        #expect(folder.isOpenPanel)
+        #expect(folder.canChooseDirectories)
+        #expect(!folder.canChooseFiles)
+        let multiple = CefFileDialogPresenter.configuration(for: CefFileDialog(mode: .openMultiple))
+        #expect(multiple.isOpenPanel && multiple.allowsMultipleSelection && multiple.canChooseFiles)
+        let save = CefFileDialogPresenter.configuration(for: CefFileDialog(
             mode: .save, defaultURL: URL(fileURLWithPath: "/tmp/report.txt")))
-        #expect(!(save is NSOpenPanel))
+        #expect(!save.isOpenPanel)
         #expect(save.nameFieldStringValue == "report.txt")
+        #expect(save.directoryURL?.path == "/tmp")
     }
 }
 
