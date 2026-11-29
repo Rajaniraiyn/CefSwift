@@ -143,7 +143,7 @@ public final class CefWindowedPageView: NSView {
 
     /// Sizes Chromium's view to fill this one in whole points, its top
     /// edge on this view's, the fraction past the bottom and trailing
-    /// edges clipped.
+    /// edges clipped; while the view grows, ahead of it.
     ///
     /// Chromium's view keeps the layer that holds its frames sized with
     /// Core Animation's autoresizing, which rounds each change of size: at
@@ -152,10 +152,113 @@ public final class CefWindowedPageView: NSView {
     /// larger than the view, so the page shows shifted up, cut off at the
     /// top, with its background along the bottom. Whole sizes resize it
     /// exactly.
+    ///
+    /// A windowed page's frame of a new size comes back from the renderer
+    /// a few refreshes after the view has it, and until it does Chromium
+    /// fills the rest of its view with the page's background color: white
+    /// bars along the trailing and bottom edges while an animation grows
+    /// the view, up to 90 points wide in a spring (SelfTest
+    /// `resizeEdges`). So while the view grows, Chromium's view is sized
+    /// to where the view will be ``growthLead`` later, at the rate it is
+    /// growing, and clipped: the frame that arrives then covers the view.
+    /// Once the size stops changing, Chromium's view is sized to the view
+    /// exactly, so the page settles at the view's size.
+    ///
+    /// The first refreshes of a growth come before any frame of a larger
+    /// size can: for those, ``CefWindowedGrowthCover`` shows the frame
+    /// from before it, stretched over the view.
     func layoutChromiumView(_ native: NSView) {
-        let size = CGSize(width: bounds.width.rounded(.up), height: bounds.height.rounded(.up))
+        // A growth that starts from rest, or after shrinking: Chromium's
+        // frame then covers the view.
+        let wasGrowing = growthRate.width > 0 || growthRate.height > 0
+        let lead = growthAhead()
+        let size = CGSize(width: (bounds.width + lead.width).rounded(.up), height: (bounds.height + lead.height).rounded(.up))
         let frame = CGRect(x: 0, y: isFlipped ? 0 : bounds.height - size.height, width: size.width, height: size.height)
+        if lead != .zero, !wasGrowing { growthCover.cover(self, with: native) }
         if native.frame != frame { native.frame = frame }
+        growthCover.layout(in: self)
+        if lead != .zero { settleAfterGrowth() }
+    }
+
+    public override func willRemoveSubview(_ subview: NSView) {
+        super.willRemoveSubview(subview)
+        if subview === page?.nativeView { growthCover.uncover() }
+    }
+
+    /// How far ahead of a growing view Chromium's view is sized: about
+    /// the time a frame takes to come back at a new size, measured at 40
+    /// to 60 ms, with a margin.
+    static let growthLead: TimeInterval = 0.15
+
+    private let growthCover = CefWindowedGrowthCover()
+
+    /// The view's size when last measured, for the rate it grows at.
+    private var sizeSample: (size: CGSize, time: TimeInterval)?
+    private var growthRate = CGSize.zero
+    private var growthAcceleration = CGSize.zero
+    private var settleGeneration = 0
+
+    /// How much larger than the view to size Chromium's view now: where
+    /// the view will be ``growthLead`` later, at its rate and
+    /// acceleration (a spring starts at rest and speeds up).
+    private func growthAhead() -> CGSize {
+        let now = ProcessInfo.processInfo.systemUptime
+        let size = bounds.size
+        guard let sample = sizeSample else {
+            sizeSample = (size, now)
+            return .zero
+        }
+        // Several changes can come within one refresh: rates are taken
+        // over a few milliseconds at least. A change after a pause is
+        // taken as one refresh's worth.
+        var elapsed = now - sample.time
+        guard elapsed >= 0.004 else { return lead(at: size) }
+        if elapsed > 0.1 { elapsed = 1.0 / 60 }
+        let rate = CGSize(
+            width: (size.width - sample.size.width) / elapsed, height: (size.height - sample.size.height) / elapsed)
+        growthAcceleration = CGSize(
+            width: (rate.width - growthRate.width) / elapsed, height: (rate.height - growthRate.height) / elapsed)
+        growthRate = rate
+        sizeSample = (size, now)
+        return lead(at: size)
+    }
+
+    private func lead(at size: CGSize) -> CGSize {
+        let time = Self.growthLead
+        func ahead(_ rate: CGFloat, _ acceleration: CGFloat, _ length: CGFloat) -> CGFloat {
+            // Only growth: a shrinking view clips the larger frame it has.
+            // At least a few points, for a slow growth whose rate is
+            // measured over steps of a fraction of a point; at most half
+            // the view again, whatever an animation's rate.
+            guard rate > 0 else { return 0 }
+            return min(max(rate * time + max(acceleration, 0) * time * time / 2, 4), length / 2)
+        }
+        return CGSize(
+            width: ahead(growthRate.width, growthAcceleration.width, size.width),
+            height: ahead(growthRate.height, growthAcceleration.height, size.height))
+    }
+
+    /// How long a size has to hold before Chromium's view is sized to the
+    /// view exactly: longer than a refresh the main thread misses while an
+    /// animation runs, which would otherwise end the lead in the middle of
+    /// it.
+    static let settleDelay: TimeInterval = 0.1
+
+    /// Sizes Chromium's view to the view exactly once its size has held
+    /// for ``settleDelay``.
+    private func settleAfterGrowth() {
+        settleGeneration += 1
+        let generation = settleGeneration
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.settleDelay) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.settleGeneration == generation else { return }
+                // The next change, after this pause, starts from here.
+                self.sizeSample = (self.bounds.size, ProcessInfo.processInfo.systemUptime)
+                self.growthRate = .zero
+                self.growthAcceleration = .zero
+                if let native = self.page?.nativeView, native.superview === self { self.layoutChromiumView(native) }
+            }
+        }
     }
 
     /// A discarded page comes back when its view is shown again.

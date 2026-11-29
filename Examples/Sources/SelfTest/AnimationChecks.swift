@@ -320,9 +320,13 @@ final class AnimationStage {
             else { close(); return nil }
         }
         try? await Task.sleep(for: .milliseconds(400))
+        film = WindowFilm.start(window, name: "stage-\(kind.label)")
     }
 
+    private var film: WindowFilm?
+
     func close() {
+        film?.stop()
         CefOffscreenPageView.resizesOnEveryFrameChange = false
         cefPage?.close(force: true)
         window.contentView = nil

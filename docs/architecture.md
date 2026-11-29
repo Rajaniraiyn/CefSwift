@@ -801,7 +801,7 @@ What each rendering can do:
 | Who draws | The app's layer, with Chromium's frame copied into it | Chromium's layer tree, from the GPU process |
 | Transforms, opacity, masks, corner radius, blur, shadows | Applied to the app's layer: exact, interpolated by SwiftUI or Core Animation like any layer | Applied by the render server to Chromium's layers; nothing in the process can read the result |
 | Input under a transform | Converted through the layers, 2D and 3D, so a click lands on the page point it shows | Chromium converts clicks through AppKit's view geometry, which applies a 2D transform on this macOS and no 3D one |
-| A frame of another size than the view | Placed by `framePlacement`, with input mapped back | Anchored at the top left by Chromium; the view's background shows where it is smaller |
+| A frame of another size than the view | Placed by `framePlacement`, with input mapped back | Anchored at the top left by Chromium; while the view grows, Chromium's view is sized ahead of it (below) |
 | Laying out at another size (`pageSize`) | Yes: thumbnails and previews with live input | No: Chromium sizes the page to its view |
 | When the size animates | `resizePolicy`: live, once per run-loop pass, or scale, then settle | Live: Chromium resizes with its view |
 | Moving to another view | Shows the last frame at once; the old view can keep it | Chromium's view moves; it has no frame to keep |
@@ -858,7 +858,7 @@ now takes a picture of its own window (`CGWindowListCreateImage` of a
 window of the process, which needs no screen-recording permission) and
 checks a two-colour page fills its view edge to edge on every hosting
 path, and the Gallery's `-animationShots` and the Browser's
-`-railScreenshots` save such pictures. Three defects showed:
+`-railScreenshots` save such pictures. Four defects showed:
 
 - **Frames handed over through the remote Core Animation API.** On
   macOS 27.2 with CEF 156 every frame Chromium's GPU process presents
@@ -892,10 +892,30 @@ path, and the Gallery's `-animationShots` and the Browser's
   window's background covered the page. Each area now has a view of its
   own.
 
-Where Chromium's frame has not caught up with a growing view, Chromium's
-view shows its own background, the page's canvas color as the renderer
-reports it: white, or `#121212` for a page that opts into a dark color
-scheme, as the Gallery's sample pages do.
+- **White bars along a growing windowed page.** Chromium sizes the frame
+  it presents to its view at once, and where the renderer has not drawn
+  the new size yet it fills the frame with the page's background color
+  (white, or `#121212` for a page that opts into a dark color scheme). A
+  frame at a new size comes back 40 to 60 ms after the view has the
+  size, so while a spring grew a `CefWindowedPageView`, a quarter of the
+  pictures of the window showed white bars along the page's trailing and
+  bottom edges, up to 90 points wide (SelfTest `resizeEdges`, a picture
+  of the window about every 16 ms; 2026-11-29, M2 MacBook Air, macOS
+  27.2.1, a 60 Hz display, CEF 158.0.6). The energy policy and the message
+  pump made no difference (the same counts with `EnergyPolicy.disabled`);
+  the layout that shows windowed pages at all on macOS 27.2,
+  `RemoteCoreAnimationAPI` off (above), is the same in every build since.
+  `CefWindowedPageView` now sizes Chromium's view to where the view will
+  be 150 ms later at the rate and acceleration it grows at (clipped to
+  the view, at least 4 points while it grows), and to the view exactly
+  once its size has held for 100 ms, so the page settles at the view's
+  size. The first refreshes of a growth come before any larger
+  frame can: for 120 ms `CefWindowedGrowthCover` shows the frame Chromium
+  had at rest stretched over the view, as an offscreen page shows its
+  last frame. In the 550 pictures of a run's twelve springs, anchored at
+  either corner, no white run is wider than one point (two pixels, at
+  the slow end of a bounce), against 140 pictures with bars before.
+  Offscreen pages showed none before or after.
 
 ### Measurements
 
@@ -935,9 +955,10 @@ An animated window resize changes the page's frame about 15 times, but
 every host's page lays out only once or twice, whatever it is told, as if
 Chromium's work waited for the end of AppKit's resize animation, which
 runs the main run loop itself (inferred from the counts, not traced). A windowed page's frames come
-from another process, so whether they trail its view, and by how much, is
-not measured; the layer Chromium sizes to its frame was never smaller than
-the view in the windowed runs, growing or shrinking.
+from another process: the benchmark compares the layer Chromium shows them
+in with the view, which Chromium sizes to the view at once, so it cannot
+see a frame that trails. Pictures of the window can: see the white bars
+under [Presenting pages](#presenting-pages).
 
 `WKWebView` does what a windowed Chromium page does: it lays the page out
 live, firing `resize` 29 to 31 times per spring, with no hitches. Neither

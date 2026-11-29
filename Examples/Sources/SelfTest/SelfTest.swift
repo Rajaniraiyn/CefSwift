@@ -36,6 +36,17 @@ enum SelfTest {
             CefCustomScheme(name: "selftest-local", options: [.standard, .local]),
         ]
         if let sandboxOverride { configuration.isSandboxEnabled = sandboxOverride }
+        // For `-benchmark ux`: settings to compare.
+        let environment = ProcessInfo.processInfo.environment
+        if environment["SELFTEST_SAVED_FRAMES"] == "automatic" { configuration.savedFrames = .automatic }
+        for (key, keyPath) in [("SELFTEST_DISABLE_FEATURES", \CefRuntime.Configuration.disabledFeatures),
+                               ("SELFTEST_ENABLE_FEATURES", \CefRuntime.Configuration.enabledFeatures)] {
+            for name in environment[key]?.split(separator: ",") ?? [] { configuration[keyPath: keyPath].insert(String(name)) }
+        }
+        for item in environment["SELFTEST_SWITCHES"]?.split(separator: ",") ?? [] {
+            let parts = item.split(separator: "=", maxSplits: 1).map(String.init)
+            configuration.extraCommandLineSwitches[parts[0]] = parts.count > 1 ? parts[1] : nil
+        }
         // -messageLoop external or chromium, for benchmarks.
         switch UserDefaults.standard.string(forKey: "messageLoop") {
         case "external": configuration.messageLoop = .external
@@ -184,6 +195,7 @@ enum SelfTest {
         ("compositor", compositorChecks),
         ("animation", animationChecks),
         ("visibility", visibilityChecks),
+        ("resizeEdges", resizeEdgeChecks),
         ("graphics", graphicsChecks),
         ("accessibility", offscreenAccessibilityChecks),
         ("profile", profileChecks),
