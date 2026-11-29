@@ -906,7 +906,11 @@ def main():
     parser.add_argument("--size-only", action="append", default=[], metavar="NAME=APP",
                         help="also report this app's size, without running it (repeatable)")
     parser.add_argument("--json", type=pathlib.Path, help="write every measurement to this file")
+    parser.add_argument("--timers", action="store_true",
+                        help="pages keep running timers after load (pages.TIMER_SCRIPT)")
     options = parser.parse_args()
+    if options.timers:
+        PAGE_CACHE.update({index: pages.page(index, timers=True).encode() for index in range(1, pages.COUNT + 1)})
 
     QUIET["max_load"], QUIET["timeout"] = options.max_load, options.quiet_timeout
     # Stopped with SIGTERM, still stop caffeinate and the server.

@@ -10,3 +10,5 @@ Scripts/bench/bench.py
 <!-- section docs/design-notes.md#a-cefswift-browser-beside-other-browsers -->
 
 <!-- section docs/design-notes.md#idle-cpu-and-the-gpu-process-measured-again -->
+
+<!-- section docs/design-notes.md#renderers-the-gpu-process-launch-and-timers -->
