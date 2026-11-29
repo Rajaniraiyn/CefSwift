@@ -947,6 +947,36 @@ Measured later the same day, same Mac and method; raw JSON in
   applies only to pages hidden for 5 minutes, so this measurement does
   not show it; neither browser changes Chromium's default for it.
 
+  Measured again (2026-11-29, one run each), most of the browser
+  process's time is neither SwiftUI nor Chromium's own work but CEF's
+  external message pump waiting. `cef_do_message_loop_work` runs
+  Chromium's tasks for up to 10 ms and does not return while a task is
+  due within that time: it polls. A title change in a Chromium-drawn
+  window repaints its tab strip, and the frame that follows keeps tasks
+  coming (the display link, raster tasks finishing, the frame's
+  deadline), so each change costs one slice of exactly 10 ms. Timing
+  every call: about 28 such slices a second, 1.4 s of every 5 s, with 16
+  timer tabs; one tab changing its title 20 times a second alone makes
+  20 to 27 a second. A Chromium trace of that one tab shows 0.28 s of
+  tasks in 6 s (tab strip paint and layout, one frame per change): the
+  rest of the slices is the polling. An Alloy page changing its title as
+  often (the Minimal example) makes none, as nothing of Chromium's
+  redraws. With Chrome's own UI shown and the app's top bar left out the
+  process took 32.1 %, against 35.9 % with it, so the top bar is about
+  4 points. Not running a slice within 100 ms of one that polled to its
+  end (an experiment, not kept: it delays Chromium's main thread) took
+  the browser process to 18.1 %. Getting under Chrome needs Chromium's
+  own message loop (`cef_run_message_loop`, which waits in the run loop
+  as Chrome does) rather than the external pump. Two smaller changes
+  stay. CefKit applies titles and icons at most once a frame for all
+  pages together (`CefDisplayUpdates`). The Browser example's tab title
+  and tooltip are views of their own, so a title change updates its
+  text, not the tab's body. Neither moves this measurement, because the
+  10 ms slices already batch what arrives within them. Chromium's tab
+  icon is not animating on its own here: in the trace,
+  `TabIcon::UpdateThrobber` runs only in the paint after each title
+  change, and no tab reports loading.
+
 ## Locale packs, SwiftShader and component updates
 
 Measured on 2026-11-13 with CEF 156.0.28 arm64 on an M3, macOS 27.2.
