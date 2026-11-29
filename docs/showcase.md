@@ -30,16 +30,16 @@ look like UI.
 
 | File | What it shows | Meant for |
 |---|---|---|
-| [`browser-hero-light.png`](images/browser-hero-light.png) | The Browser example in light mode: seven Chromium tabs in the SwiftUI tab rail, the address field editing "swiftui" with Chromium's autocomplete suggestions (search and history) open | README hero, docs home, HN link preview |
-| [`browser-hero-dark.png`](images/browser-hero-dark.png) | The same window in dark mode, swift.org in dark, address field idle | README hero (dark, with `<picture>`), docs home in dark mode |
+| [`browser-hero-light.png`](images/browser-hero-light.png) | The Browser example in light mode, 1600×1000: seven Chromium tabs in the SwiftUI vertical tab rail (swift.org, Apple's SwiftUI docs, chromium.org, Wikipedia, GitHub, `chrome://history`), Chromium's own `chrome://extensions` in front with uBlock Origin Lite installed, and that extension's button in the SwiftUI toolbar | README hero, docs showcase, HN link preview |
+| [`browser-hero-dark.png`](images/browser-hero-dark.png) | The same window in dark mode | README hero (dark, with `<picture>`), docs home in dark mode |
 | [`browser-find-bar.png`](images/browser-find-bar.png) | The browser's SwiftUI find bar ("browser", 1 of 69) over a Chromium page (Wikipedia), and the SwiftUI status bubble showing a hovered link | Docs: Chrome-style windows / find bar; X thread post 3 |
 | [`browser-web-store-install.png`](images/browser-web-store-install.png) | The Chrome Web Store opened in the Browser, with Chromium's own "Add uBlock Origin Lite?" install prompt | Docs: extensions; X thread post 4 |
-| [`browser-chrome-extensions.png`](images/browser-chrome-extensions.png) | Chromium's own `chrome://extensions` page in a Browser tab (no extensions installed yet) | Docs: extensions, Chromium pages |
+| [`browser-chrome-extensions.png`](images/browser-chrome-extensions.png) | Chromium's own `chrome://extensions` page in a Browser tab with horizontal tabs, uBlock Origin Lite installed and its button in the toolbar | Docs: extensions, Chromium pages |
 | [`browser-chrome-history.png`](images/browser-chrome-history.png) | Chromium's own `chrome://history` page, listing the session's visits | Docs: history and bookmarks; X thread post 4 |
 | [`browser-webkit-streaming.png`](images/browser-webkit-streaming.png) | tv.apple.com in a WebKit tab (`SystemEngine`), with the toolbar's WebKit badge; cropped at the bottom to drop the site's region banner | Docs: media and DRM; X thread post 5 |
 | [`gallery-offscreen-overlay.png`](images/gallery-offscreen-overlay.png) | Gallery › Offscreen Rendering: an offscreen Chromium page clipped to a rounded card, with native SwiftUI controls drawn over it | Docs: offscreen rendering; X thread post 6 |
 | [`gallery-passkeys.png`](images/gallery-passkeys.png) | Gallery › Passkeys: the demo page and the app's (empty) passkey list, before a passkey is created | Docs: passkeys; X thread post 5 |
-| [`browser.png`](images/browser.png) | The existing README screenshot (unchanged) | README |
+| [`browser.png`](images/browser.png) | The earlier README screenshot: horizontal tabs over swift.org | Kept for links to it |
 
 ### Cards (`docs/images/`)
 
@@ -55,7 +55,7 @@ look like UI.
 | [`x-1-hero.png`](images/x-thread/x-1-hero.png) | 1. The hook; attach `docs/media/browser-demo-1080p.mp4` and use this as the fallback image or quote card |
 | [`x-2-code.png`](images/x-thread/x-2-code.png) | 2. The code: the whole SwiftUI app from the README, and the Browser's `FindBar` feature |
 | [`x-3-tabs.png`](images/x-thread/x-3-tabs.png) | 3. Real Chromium tabs under a SwiftUI tab rail, toolbar and find bar |
-| [`x-4-extensions.png`](images/x-thread/x-4-extensions.png) | 4. The Chrome Web Store install prompt and `chrome://history` |
+| [`x-4-extensions.png`](images/x-thread/x-4-extensions.png) | 4. The Chrome Web Store install prompt and `chrome://extensions` with the extension installed |
 | [`x-5-passkeys-streaming.png`](images/x-thread/x-5-passkeys-streaming.png) | 5. Passkeys (Gallery demo) and a streaming site in a WebKit tab |
 | [`x-6-offscreen.png`](images/x-thread/x-6-offscreen.png) | 6. Offscreen rendering under SwiftUI (pages render at up to 120 fps with `.offscreen(frameRate: 120)`) |
 | [`x-7-open-source.png`](images/x-thread/x-7-open-source.png) | 7. Open source: MIT, the repository URL, the dark hero |
@@ -77,10 +77,6 @@ the app in front while the machine was in use.
 
 ### Not captured yet
 
-- **An installed extension.** The Web Store's install prompt is real, but
-  the capture could not click "Add extension", so `chrome://extensions`
-  is still empty. Install one by hand and retake
-  `browser-chrome-extensions.png`.
 - **A discarded tab.** `CefPage.discard()` on a background tab of a
   `CefChromeWindow` threw `not discardable: visible` in this run, so the
   rail's asleep indicator is not shown.
@@ -96,3 +92,15 @@ examples, bundled with `swift package --package-path Examples … cef bundle`,
 and captured window by window (`screencapture -l`, the app's own windows
 only). The cards and thread images are HTML rendered by a headless
 Chromium at their exact size.
+
+The hero is the Browser's own `-screenshot` of its window (1280×800
+points), with a new profile, uBlock Origin Lite's release zip unpacked
+into `<dir>` and its unpacked ID pinned, then scaled to 1600 wide and
+reduced to 256 colours:
+
+```sh
+Examples/dist/Browser.app/Contents/MacOS/Browser -cacheDirectory "$(mktemp -d)" \
+    -tabsAtTheSide YES -appearance light --load-extension=<dir> -pinnedExtensions "(<id>)" \
+    -urls "https://www.swift.org https://developer.apple.com/documentation/swiftui https://www.chromium.org/Home/ https://en.wikipedia.org/wiki/Chromium_(web_browser) https://github.com/Rajaniraiyn/CefSwift chrome://history chrome://extensions" \
+    -screenshot browser-hero-light.png
+```
