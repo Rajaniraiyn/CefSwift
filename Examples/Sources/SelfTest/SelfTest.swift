@@ -152,6 +152,12 @@ enum SelfTest {
             }
         }
         NSApp.run()
+        // The stopRun probe's stop: returned here; run again, as an app
+        // that runs its loop in steps would, and finish the probe.
+        if probe == "stopRun", !stopRunReturned {
+            stopRunReturned = true
+            NSApp.run()
+        }
     }
 
     // MARK: Checks

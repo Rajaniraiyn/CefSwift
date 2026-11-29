@@ -18,6 +18,34 @@ extension SelfTest {
         await energyPolicyChecks()
         await chromiumMessageLoopChecks()
         await runProbe("messageLoop", label: "CEF's external message pump")
+        await runProbe("stopRun", label: "stop: of the app's run loop")
+    }
+
+    /// Whether the app's outermost `NSApp.run()` returned (stopRun probe).
+    static var stopRunReturned = false
+
+    /// In a probe with the default ``CefRuntime/MessageLoop/chromium``:
+    /// `stop:` of the app's outermost loop returns from `NSApp.run()` in
+    /// `main`, which runs it again; Chromium's loop starts again under it
+    /// and pages still work.
+    static func stopRunProbeChecks() async {
+        guard let hosted = await HostedBenchmarkPage(.windowed, url: URL(string: "selftest://bench/page.html")!) else {
+            check("a windowed page opens", false)
+            return
+        }
+        _ = try? await hosted.page.waitUntilLoaded(timeout: .seconds(20))
+        NSApp.stop(nil)
+        if let wake = NSEvent.otherEvent(with: .applicationDefined, location: .zero, modifierFlags: [],
+                                         timestamp: 0, windowNumber: 0, context: nil, subtype: 0,
+                                         data1: 0, data2: 0) {
+            NSApp.postEvent(wake, atStart: false)
+        }
+        // Resumes only in the second run.
+        check("stop: returns from the app's NSApp.run()", await waitUntil(timeout: .seconds(10)) { stopRunReturned })
+        check("Chromium's loop is below the app's again", CefRuntime.shared.runsChromiumLoopBelowApplication)
+        let sum = try? await hosted.page.evaluateJavaScript("2 + 3")
+        check("the page answers after run() starts again", sum?.doubleValue == 5, detail: "\(String(describing: sum))")
+        await hosted.close()
     }
 
     /// With the default ``CefRuntime/MessageLoop/chromium``, in this app

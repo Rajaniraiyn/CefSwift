@@ -31,6 +31,7 @@ extension SelfTest {
         "tabResearch": tabResearchProbe,
         "sessionRestore": sessionRestoreProbe,
         "messageLoop": messageLoopProbeChecks,
+        "stopRun": stopRunProbeChecks,
     ]
 
     /// Changes the configuration for the probe `name`.
