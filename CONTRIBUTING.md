@@ -32,8 +32,8 @@ Address Sanitizer runtime, so that one uses the native build system.
 
 The Command Line Tools are enough; only the Xcode example needs Xcode.
 CI builds with the tools alone
-(`DEVELOPER_DIR=/Library/Developer/CommandLineTools`): the `selftest` jobs
-build and bundle SelfTest (on main, the other examples too), and on main
+(`DEVELOPER_DIR=/Library/Developer/CommandLineTools`): the `bundle` job
+builds and bundles SelfTest (on main, the other examples too), and on main
 `unit` runs the tests that way. Keep everything building with them.
 SwiftUI's macros need a plugin only Xcode ships, so the library and the
 examples use none:

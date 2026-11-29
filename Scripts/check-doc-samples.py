@@ -41,14 +41,16 @@ compile with it spelled `@DocState`, an alias of the property wrapper
 with the tools alone.
 
 The scratch package is .build/doc-samples (or --scratch), so a second run
-reuses the build. A block that is not Swift for the app, such as a
-Package.swift manifest, is left out; mark one to leave out by putting
-`// doc-samples: skip` in it.
+reuses the build: each sample's file is named by its content and written
+only when it changed, and one whose sample went away is emptied, so only
+new or changed samples recompile. A block
+that is not Swift for the app, such as a Package.swift manifest, is left
+out; mark one to leave out by putting `// doc-samples: skip` in it.
 """
 
 import argparse
+import hashlib
 import re
-import shutil
 import subprocess
 import textwrap
 import sys
@@ -134,6 +136,9 @@ struct QRCodeView: View { let url: URL?; var body: some View { EmptyView() } }
 DECLARATION = re.compile(r"^(@main|@MainActor|@Observable|@objc|struct |final class |class |enum |actor |extension |protocol )")
 MEMBER = re.compile(r"^(@State |@Environment|static var |static let |var body|private var |let [a-z]\w*: )")
 GLOBAL_ACTOR_VAR = re.compile(r"^@\w+Actor var ")
+# The contents of a file whose sample was changed or removed.
+NO_SAMPLE = "// No longer a sample.\n"
+STALE_LIMIT = 100
 
 
 def samples():
@@ -192,13 +197,13 @@ def is_appkit_only(source):
     return "import CefKit" in imports and not imports & {"import SwiftUI", "import CefSwiftUI"}
 
 
-def render(number, source):
+def render(key, source):
     """The Swift file for a sample, and the imports it hoists."""
     lines = source.splitlines()
     imports = [line for line in lines if line.startswith("import ")]
     body = [line for line in lines if not line.startswith("import ")]
     sample_kind = kind(source)
-    name = f"DocSample{number}"
+    name = f"DocSample_{key}"
     # A sample that says, in a comment, that it needs a later macOS.
     newer = re.search(r"//.*\bmacOS (1[5-9]|2\d)\b", source)
     available = f"@available(macOS {newer.group(1)}, *)\n" if newer else ""
@@ -210,7 +215,7 @@ def render(number, source):
     else:
         hoisted = [line for line in body if GLOBAL_ACTOR_VAR.match(line)]
         body = [line for line in body if not GLOBAL_ACTOR_VAR.match(line)]
-        text = ("\n".join(hoisted) + f"\n{available}@MainActor func docSample{number}() async throws {{\n"
+        text = ("\n".join(hoisted) + f"\n{available}@MainActor func docSample_{key}() async throws {{\n"
                 + "\n".join(body) + "\n}\n")
     return imports, text
 
@@ -231,11 +236,7 @@ def main():
     package = args.scratch
     sources = package / "Sources" / "DocSamples"
     appkit_sources = package / "Sources" / "AppKitDocSamples"
-    for directory in (sources, appkit_sources):
-        if directory.exists():
-            shutil.rmtree(directory)
-        directory.mkdir(parents=True)
-    (package / "Package.swift").write_text(f"""\
+    files = {package / "Package.swift": f"""\
 // swift-tools-version: 6.0
 import PackageDescription
 
@@ -255,21 +256,41 @@ let package = Package(
         ]),
     ]
 )
-""")
-    (sources / "Prelude.swift").write_text(PRELUDE + "\n/// `@State` without its macro (module docstring).\ntypealias DocState = SwiftUI.State\n")
-    # A target needs a source file even when no sample is AppKit only.
-    (appkit_sources / "Empty.swift").write_text("import CefKit\n")
+""",
+             sources / "Prelude.swift": PRELUDE + "\n/// `@State` without its macro (module docstring).\ntypealias DocState = SwiftUI.State\n",
+             # A target needs a source file even when no sample is AppKit only.
+             appkit_sources / "Empty.swift": "import CefKit\n"}
     origins = {}
-    for number, (document, line, source) in enumerate(found, 1):
+    for document, line, source in found:
         if kind(source) == "skipped":
             continue
-        imports, text = render(number, source)
+        # Named by its content, not its position, so that a sample nobody
+        # changed keeps its file and the next build does not recompile it.
+        key = hashlib.sha256(source.encode()).hexdigest()[:12]
+        while f"Sample_{key}.swift" in origins:
+            key += "x"
+        imports, text = render(key, source)
         text = re.sub(r"@State\b", "@DocState", text)
-        file = (appkit_sources if is_appkit_only(source) else sources) / f"Sample{number:03}.swift"
+        file = (appkit_sources if is_appkit_only(source) else sources) / f"Sample_{key}.swift"
         added = set() if is_appkit_only(source) else {"import AppKit", "import CefSwiftUI", "import SwiftUI"}
         header = "\n".join(sorted(set(imports) | added))
-        file.write_text(f"// {document.relative_to(ROOT)}:{line}\n{header}\n\n{text}")
+        files[file] = f"{header}\n\n{text}"
         origins[file.name] = f"{document.relative_to(ROOT)}:{line}"
+    # A file that is no longer a sample is emptied, not removed: the
+    # compiler rebuilds a whole module when one of its files goes away.
+    # Past STALE_LIMIT of them, they go, at the cost of that one rebuild.
+    stale = []
+    for directory in (sources, appkit_sources):
+        directory.mkdir(parents=True, exist_ok=True)
+        stale += [path for path in directory.iterdir() if path not in files]
+    for path in stale:
+        if len(stale) > STALE_LIMIT:
+            path.unlink()
+        else:
+            files[path] = NO_SAMPLE
+    for file, content in files.items():
+        if not file.is_file() or file.read_text() != content:
+            file.write_text(content)
 
     print(f"Building {len(origins)} samples in {package}…", flush=True)
     result = subprocess.run(
@@ -278,7 +299,7 @@ let package = Package(
     output = re.sub(r"\x1b\[[0-9;]*m", "", result.stdout + result.stderr)
     errors = sorted({line.strip() for line in output.splitlines() if ": error: " in line and "Sample" in line})
     for line in errors:
-        match = re.search(r"(Sample\d+\.swift)", line)
+        match = re.search(r"(Sample_\w+\.swift)", line)
         origin = origins.get(match.group(1)) if match else None
         print(f"{origin}: {line}" if origin else line)
     if result.returncode != 0:
