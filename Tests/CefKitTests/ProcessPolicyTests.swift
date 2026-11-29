@@ -3,6 +3,20 @@ import Testing
 @testable import CefKit
 
 @Suite struct ProcessPolicyTests {
+    static let reducer = "V8Flag_memory_reducer_limit_based"
+
+    /// V8's limit-based memory reducer is on in every preset, and an app
+    /// that disables it wins.
+    @Test func limitBasedMemoryReducerInEveryPreset() {
+        for configuration in [CefRuntime.Configuration(), .embedded, .chrome] {
+            #expect(configuration.chromiumFeatures.enabled.contains(Self.reducer))
+        }
+        var configuration = CefRuntime.Configuration()
+        configuration.disabledFeatures = [Self.reducer]
+        #expect(!configuration.chromiumFeatures.enabled.contains(Self.reducer))
+        #expect(configuration.chromiumFeatures.disabled.contains(Self.reducer))
+    }
+
     @Test func presetsChooseTheirPolicy() {
         #expect(CefRuntime.Configuration().processPolicy == .automatic)
         #expect(CefRuntime.Configuration.chrome.processPolicy == .automatic)
@@ -15,7 +29,7 @@ import Testing
         configuration.savedFrames = .automatic
         configuration.enabledFeatures = ["A"]
         configuration.disabledFeatures = ["B"]
-        #expect(configuration.chromiumFeatures.enabled == ["A"])
+        #expect(configuration.chromiumFeatures.enabled.subtracting([Self.reducer]) == ["A"])
         #expect(configuration.chromiumFeatures.disabled == ["B"])
     }
 
@@ -24,10 +38,10 @@ import Testing
         configuration.services.systemNotifications = .automatic
         configuration.savedFrames = .automatic
         configuration.processPolicy = .onDemand
-        #expect(configuration.chromiumFeatures.enabled.isEmpty)
+        #expect(configuration.chromiumFeatures.enabled.subtracting([Self.reducer]).isEmpty)
         #expect(configuration.chromiumFeatures.disabled == ["SpareRendererForSitePerProcess"])
         configuration.processPolicy = .minimal
-        #expect(configuration.chromiumFeatures.enabled == ["NetworkServiceInProcess2"])
+        #expect(configuration.chromiumFeatures.enabled.subtracting([Self.reducer]) == ["NetworkServiceInProcess2"])
         #expect(configuration.chromiumFeatures.disabled == ["SpareRendererForSitePerProcess"])
     }
 
@@ -55,7 +69,7 @@ import Testing
         configuration.enabledFeatures = ["SpareRendererForSitePerProcess"]
         configuration.disabledFeatures = ["NetworkServiceInProcess2"]
         configuration.savedFrames = .automatic
-        #expect(configuration.chromiumFeatures.enabled == ["SpareRendererForSitePerProcess"])
+        #expect(configuration.chromiumFeatures.enabled.subtracting([Self.reducer]) == ["SpareRendererForSitePerProcess"])
         #expect(configuration.chromiumFeatures.disabled == ["NetworkServiceInProcess2", "SystemNotifications"])
     }
 

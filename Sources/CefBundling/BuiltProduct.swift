@@ -49,7 +49,10 @@ struct BuiltProduct: Equatable, Sendable {
         }
 
         // Libraries from the build directory, breadth first: the
-        // executable's, then theirs.
+        // executable's, then theirs. A binary target's framework (an
+        // XCFramework, such as Sparkle's) is linked where SwiftPM unpacked
+        // it; Swift Build does not copy it into the products.
+        let binaryTargetSlices = binaryTargetSlices(nearProducts: products)
         var queue: [(binary: URL, file: MachOFile)] = [(executable, main)]
         var index = 0
         while index < queue.count {
@@ -62,6 +65,7 @@ struct BuiltProduct: Equatable, Sendable {
                     let directories = searchDirectories(
                         runPaths: slice.runPaths, loader: binary, executable: executable)
                         + [products, products.appendingPathComponent("PackageFrameworks")]
+                        + binaryTargetSlices
                     guard let found = directories.map({ $0.appendingPathComponent(relative) }).first(where: fileExists)
                     else {
                         // The Swift runtime is part of macOS.
@@ -78,6 +82,28 @@ struct BuiltProduct: Equatable, Sendable {
             }
         }
         return built
+    }
+
+    /// The macOS slices of the XCFrameworks SwiftPM unpacked for binary
+    /// targets (`<.build>/artifacts/…/<Name>.xcframework/macos-…`), for the
+    /// `.build` directory that holds `products`.
+    static func binaryTargetSlices(nearProducts products: URL, fileManager: FileManager = .default) -> [URL] {
+        var directory = products
+        while directory.pathComponents.count > 1, directory.lastPathComponent != ".build" {
+            directory.deleteLastPathComponent()
+        }
+        guard directory.lastPathComponent == ".build",
+              let enumerator = fileManager.enumerator(
+                  at: directory.appendingPathComponent("artifacts"), includingPropertiesForKeys: nil)
+        else { return [] }
+        var slices: [URL] = []
+        for case let url as URL in enumerator where url.pathExtension == "xcframework" {
+            enumerator.skipDescendants()
+            let children = (try? fileManager.contentsOfDirectory(at: url, includingPropertiesForKeys: nil)) ?? []
+            slices += children.filter { $0.lastPathComponent.hasPrefix("macos-") }
+                .sorted { $0.lastPathComponent < $1.lastPathComponent }
+        }
+        return slices
     }
 
     /// The directories a binary's run-path search list names, outside

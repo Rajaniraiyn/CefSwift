@@ -20,3 +20,5 @@ Gallery: [`RequestsDemo`](https://github.com/Rajaniraiyn/CefSwift/blob/main/Exam
 <!-- section docs/guide.md#network-maintenance -->
 
 <!-- section docs/design-notes.md#request-filter-matching -->
+
+<!-- section docs/design-notes.md#rewriting-response-bodies -->
