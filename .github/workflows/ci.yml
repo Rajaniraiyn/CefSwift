@@ -255,15 +255,7 @@ jobs:
           grep -qx x86_64 "$RUNNER_TEMP/archs.txt"
           xcrun vtool -show-build "$helper" | grep -Eq 'minos 14\.0$'
 
-      - name: Working tree must stay clean
-        run: |
-          git diff --exit-code
-          UNTRACKED="$(git status --porcelain)"
-          if [ -n "$UNTRACKED" ]; then
-            echo "Working tree is dirty after the build — add the offenders to .gitignore:"
-            echo "$UNTRACKED"
-            exit 1
-          fi
+      - uses: ./.github/actions/clean-tree
 
       - name: Record the commit the build is of
         if: env.SAVE_CACHES == 'true'
@@ -514,15 +506,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      - name: Working tree must stay clean
-        run: |
-          git diff --exit-code
-          UNTRACKED="$(git status --porcelain)"
-          if [ -n "$UNTRACKED" ]; then
-            echo "Working tree is dirty after the build — add the offenders to .gitignore:"
-            echo "$UNTRACKED"
-            exit 1
-          fi
+      - uses: ./.github/actions/clean-tree
 
       # From shard 1, which on main also builds the other examples.
       - name: Record the commit the build is of
@@ -628,13 +612,7 @@ jobs:
       # The example's xcconfig turns build settings into entitlements
       # (RUNTIME_EXCEPTION_*), which Xcode does from version 26: use the
       # newest Xcode the runner has.
-      - name: Toolchain
-        run: |
-          newest="$(ls -d /Applications/Xcode_*.app | grep -vi beta | sort -V | tail -1)"
-          echo "DEVELOPER_DIR=$newest/Contents/Developer" >> "$GITHUB_ENV"
-          export DEVELOPER_DIR="$newest/Contents/Developer"
-          xcodebuild -version
-          swift --version
+      - uses: ./.github/actions/newest-xcode
 
       - name: Read the pinned CEF version
         id: cef
@@ -662,10 +640,7 @@ jobs:
             grep -E '\.(md|swift):[0-9]+:[0-9]+: warning: ' "$log" | sort -u || true
           done
 
-      - name: Working tree must stay clean
-        run: |
-          git diff --exit-code
-          test -z "$(git status --porcelain)"
+      - uses: ./.github/actions/clean-tree
 
   # The Sparkle example (Examples/SparkleUpdates), a package of its own that
   # depends on Sparkle, built and bundled with the Command Line Tools and
@@ -708,10 +683,7 @@ jobs:
               "dist/SparkleExample.app/Contents/Frameworks/Sparkle.framework/Versions/B/$helper"
           done
 
-      - name: Working tree must stay clean
-        run: |
-          git diff --exit-code
-          test -z "$(git status --porcelain)"
+      - uses: ./.github/actions/clean-tree
 
   # `cefswift new`'s templates (Templates/), each generated against this
   # checkout, unit-tested where it has tests, bundled, checked with
@@ -726,15 +698,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Generated apps build with the newest Xcode here; the
-      # command-line-tools job covers building without it.
-      - name: Toolchain
-        run: |
-          newest="$(ls -d /Applications/Xcode_*.app | grep -vi beta | sort -V | tail -1)"
-          echo "DEVELOPER_DIR=$newest/Contents/Developer" >> "$GITHUB_ENV"
-          export DEVELOPER_DIR="$newest/Contents/Developer"
-          xcodebuild -version
-          swift --version
+      # Generated apps build with the newest Xcode here; selftest and
+      # sparkle cover building without it.
+      - uses: ./.github/actions/newest-xcode
 
       - name: Read the pinned CEF version
         id: cef
@@ -793,10 +759,7 @@ jobs:
             -screenshot "$RUNNER_TEMP/TemplateBrowser-xcode.png"
           test -s "$RUNNER_TEMP/TemplateBrowser-xcode.png"
 
-      - name: Working tree must stay clean
-        run: |
-          git diff --exit-code
-          test -z "$(git status --porcelain)"
+      - uses: ./.github/actions/clean-tree
 
   # Says who to look at when a run fails where nobody is watching:
   #   - on main, the run summary names the commits since main last passed;
