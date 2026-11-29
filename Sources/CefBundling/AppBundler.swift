@@ -3,8 +3,9 @@ import Foundation
 /// Assembles a runnable .app from a SwiftPM build, for `swift package cef
 /// bundle`: the main executable, its resource bundles and libraries, and its
 /// Info.plist; then what Chromium needs, with ``CefEmbedder``, which the
-/// Xcode build phase runs too; then signs the app's own libraries, its
-/// resource bundles and the app. See docs/bundling.md.
+/// Xcode build phase runs too; then signs the app's own libraries (and the
+/// programs inside their frameworks, ``NestedCode``), its resource bundles
+/// and the app. See docs/bundling.md.
 ///
 /// The bundle is built in a staging directory beside the destination,
 /// which it replaces only once every part is in place, runs on the
@@ -101,6 +102,9 @@ struct AppBundler {
                                         architectures: product.architectures).signer
 
         for library in libraries {
+            // A package's framework can hold processes of its own, such as
+            // Sparkle's updater and XPC services: signed first.
+            if library.pathExtension == "framework" { try NestedCode.sign(in: library, with: signer) }
             try signer.sign(library, isLibrary: true)
         }
         // A resource bundle with an Info.plist is signed like code; a flat

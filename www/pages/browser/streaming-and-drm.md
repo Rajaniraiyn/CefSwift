@@ -15,3 +15,5 @@ There is no Gallery demo; the Browser's `browser://playground/` has Widevine
 and FairPlay test streams.
 
 <!-- section docs/guide.md#playing-streaming-services -->
+
+<!-- section docs/design-notes.md#system-media-decoders-a-sandboxed-service-flac-and-native-functions -->
