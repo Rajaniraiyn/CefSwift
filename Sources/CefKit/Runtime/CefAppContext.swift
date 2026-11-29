@@ -30,15 +30,6 @@ final class CefAppContext: @unchecked Sendable {
     /// ``CefRuntime/Configuration/enabledFeatures`` turns it back on.
     static let remoteCoreAnimationFeature = "RemoteCoreAnimationAPI"
 
-    /// Where Chromium's GPU process takes the display's refresh from:
-    /// `CADisplayLink` on its compositor thread, as Chrome does, rather
-    /// than a `CVDisplayLink` thread posting to it. With `CVDisplayLink` a
-    /// frame's time was up to 2 ms off the display's refresh now and then
-    /// (frame intervals of 14.7 and 18.7 ms at 60 Hz), and pages saw it in
-    /// `requestAnimationFrame`. On by default; listing it in
-    /// ``CefRuntime/Configuration/disabledFeatures`` turns it off.
-    static let displayLinkFeature = "CADisplayLinkInGpu"
-
     /// Chromium's limit on an audio `SourceBuffer`, in megabytes.
     static let audioBufferLimitSwitch = "mse-audio-buffer-size-limit-mb"
 
@@ -183,9 +174,6 @@ final class CefAppContext: @unchecked Sendable {
         }
         if !enabledFeatures.contains(Self.remoteCoreAnimationFeature) {
             disabledFeatures.insert(Self.remoteCoreAnimationFeature)
-        }
-        if !disabledFeatures.contains(Self.displayLinkFeature) {
-            enabledFeatures.insert(Self.displayLinkFeature)
         }
         commandLine.appendValues(enabledFeatures, toListSwitch: "enable-features")
         commandLine.appendValues(disabledFeatures, toListSwitch: "disable-features")

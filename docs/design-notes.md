@@ -1256,8 +1256,14 @@ threads Chrome for Testing's has (no `CVDisplayLink`, a
 `WindowServerEventPumpThread`), so Chrome runs with it. With `CVDisplayLink`, a
 frame's time was now and then up to 2 ms off the refresh (intervals of
 14.7 and 18.7 ms in pairs), whatever the main thread did; with
-`CADisplayLink` every interval was 16.6 to 16.8 ms. CefKit turns the
-feature on unless `disabledFeatures` lists it.
+`CADisplayLink` every interval was 16.6 to 16.8 ms. It is not on by
+default: with it, windowed pages showed white bars along the growing
+edges during SelfTest `resizeEdges`' springs (16 of 269 and 13 of 273
+pictures, bars up to 82 px), which the frame sized ahead and the cover
+of the growth cover (`CefWindowedGrowthCover`) keep at 0 with `CVDisplayLink`. Sizing ahead by 250 ms widened
+the bars (to 201 px) and a 250 ms cover left 7 of 273, so frames at a
+new size come back later with it than the cover can wait for. An app
+without animated windowed pages can list it in `enabledFeatures`.
 
 **Chromium's main-thread timers.** The 7 ms was macOS's timer
 coalescing for a process that was not launched as an app: SelfTest run
@@ -1303,7 +1309,9 @@ each time.
 | Key press round trip, median / 95th, ms | 1.5 / 5.9 | 1.5 / 4.2 | 1.6 / 3.9 |
 | Key press to the frame showing it, median / 95th, ms | 0.7 / 1.2 | 0.6 / 1.1 | 0.7 / 1.1 |
 
-An earlier set of three runs, before `ux.py` showed Chrome's tabs again,
+The After column ran with `CADisplayLinkInGpu` on; as shipped it is off,
+and frame intervals at the 99th percentile are as Before. An earlier set
+of three runs, before `ux.py` showed Chrome's tabs again,
 gave the same picture: browser process 20.0, 20.7 and 15.9 %; wake-ups
 43.4, 27.1 and 33.6; frame intervals at the 99th percentile 18.6, 16.8
 and 16.8 ms.
