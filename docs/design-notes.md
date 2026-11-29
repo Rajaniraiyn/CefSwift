@@ -1065,6 +1065,60 @@ duration of `cef_quit_message_loop()`. The external pump has none of
 these. The Browser example keeps the external pump too, so its other
 measurements here stay comparable.
 
+### What the CPU and memory changes cost a person
+
+Each change above that lowers CPU or memory was measured again for what
+someone using the app would notice: frame pacing, timers, a click's
+latency, a title's latency, switching to a page that was hidden, and a
+page's edges while SwiftUI resizes it. Measured on 2026-11-29 on the
+same M2 (8 GB, macOS 27.2.1, a 60 Hz display, so 120 Hz is not
+measured), CEF 158.0.6, with SelfTest's `-benchmark ux`: a windowed page
+in SelfTest's window; 180 animation frames; forty 10 ms timeouts;
+fifteen clicks and fifteen title changes, each after a quiet second, so
+the message loop has slowed to its idle interval; eight pages shown one
+at a time, each time the one hidden longest, timed to its first
+animation frame and to its colour on screen in pictures of the window;
+and five springs of `resizeEdges`. One run of each setting, settings
+switched through the environment (`SELFTEST_SAVED_FRAMES`,
+`SELFTEST_DISABLE_FEATURES`, `SELFTEST_ENERGY`); the default ran twice.
+Chrome for Testing 158.0.8127.88 ran the same pages (`raf`, timeouts,
+eight tabs activated over the DevTools protocol's HTTP endpoint) twice.
+
+| | Default (two runs) | `savedFrames = .automatic` | Limit-based memory reducer off | `EnergyPolicy.disabled` | Chrome for Testing (two runs) |
+|---|---|---|---|---|---|
+| Animation frame interval, median | 16.7 ms | 16.7 ms | 16.7 ms | 16.7 ms | 16.7 ms |
+| Frames over 25 ms in 3 s | 1, 0 of 180 | 1 | 1 | 1 | 0, 0 of 181 |
+| 10 ms timeout lateness, median | 2.6, 5.0 ms | 3.0 ms | 4.0 ms | 4.9 ms | 3.2, 5.0 ms |
+| Click to its handler, median (max) | 1.3 (6.0), 0.3 (1.9) ms | 1.4 (3.3) ms | 1.3 (3.8) ms | 0.4 (2.1) ms | |
+| Title to `CefPage.title`, median, the script's round trip included | 1.1, 1.5 ms | 1.1 ms | 1.6 ms | 0.4 ms | |
+| Page hidden longest of 8, shown: first animation frame, median | 2.1, 0.6 ms | 1.7 ms | 0.7 ms | 0.4 ms | 4.9, 2.3 ms (from the activation request) |
+| … on screen, median (max) | 10.5 (26.8), 4.7 (11.1) ms | 11.4 (17.1) ms | 5.7 (15.6) ms | 5.1 (21.3) ms | |
+| … pictures without the page first | 0, 0 | 0 | 2 | 0 | |
+| Spring resize: pictures with a white bar | 0 of 455, 0 of 466 | 0 of 457 | 0 of 463 | 0 of 465 | |
+
+The spread between the two default runs is as large as any difference
+between settings, so none of these settings shows a cost here. Verdicts:
+
+| Change | What it could cost | Measured | Verdict |
+|---|---|---|---|
+| Idle message-loop interval, 250 ms (`EnergyPolicy.idleMessageLoopInterval`) | A timer Chromium's main thread sets for itself runs up to 250 ms late | Clicks, titles, page switches, frames and resize edges within the default runs' spread of `.disabled`'s | Kept. Timers of Chromium's own UI (tooltips, hover cards) are not measured here; the loop is being reworked separately |
+| `--disable-stack-profiler` | Nothing a person sees: the profiler samples call stacks for metrics CEF never uploads | No path to frames or input; Chrome for Testing passes it too | Kept |
+| `savedFrames = .limited` | A page hidden longer than the four last hidden draws again before it shows | 8 pages: on screen as fast as with `.automatic`, no picture without the page in either | Kept |
+| `chrome://discards` host closes 3 s after its last call | The next `discard()` after 3 s starts the host again | Not on a path a person waits on (no frame, input or navigation) | Kept |
+| V8's limit-based memory reducer | Collections of hidden pages' heaps 8 s after load rather than 30 s | Frames, timers and clicks of the visible page as with it off; Chrome for Testing runs the same flag | Kept |
+| Titles and icons applied once a frame (`CefDisplayUpdates`) | A second title within a frame waits for the next | 1 to 2 ms from `document.title` to `CefPage.title` | Kept |
+| The Browser example's address field reads titles of internal pages only | Nothing: it shows other pages' addresses | — | Kept |
+| Background tabs of a `CefChromeWindow` reported hidden | Nothing: Chromium already treated them as hidden | — | Kept |
+
+What did show a cost was older than these changes: a windowed page
+growing under an animation showed white bars along its trailing and
+bottom edges on a quarter of the pictures, with every setting above
+alike, fixed in `CefWindowedPageView`
+([Presenting pages](architecture.md#presenting-pages)). Offscreen
+pages under `EnergyPolicy` draw at 30 frames a second in Low Power
+Mode or under thermal pressure, a reduction made before these changes
+and documented with the policy.
+
 ## Locale packs, SwiftShader and component updates
 
 Measured on 2026-11-13 with CEF 156.0.28 arm64 on an M3, macOS 27.2.

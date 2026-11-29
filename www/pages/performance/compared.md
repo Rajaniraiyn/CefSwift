@@ -14,3 +14,5 @@ Scripts/bench/bench.py
 <!-- section docs/design-notes.md#renderers-the-gpu-process-launch-and-timers -->
 
 <!-- section docs/design-notes.md#chromiums-own-message-loop -->
+
+<!-- section docs/design-notes.md#what-the-cpu-and-memory-changes-cost-a-person -->
