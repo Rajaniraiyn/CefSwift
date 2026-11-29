@@ -204,7 +204,7 @@ struct CefPlugin: CommandPlugin {
         var extra: [String] = []
         for product in try tool.output(bundleArguments + ["--check", "--products"]).split(separator: "\n") {
             let built = try buildProduct(named: String(product), kind: .executable, configuration: configuration,
-                                         context: context, linkerFlags: [])
+                                         architectures: architectures, context: context, linkerFlags: [])
             if product == "cefswift-media" { extra += ["--media-service", built.path] }
         }
 
