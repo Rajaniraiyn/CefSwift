@@ -1,11 +1,11 @@
 import AppKit
 @_spi(Testing) import CefKit
 
-/// What the design notes' "System video decoders: measured, not built"
-/// rests on, checked against the running CEF so that an update that opens
-/// a route shows up: Chromium decodes no H.264 or HEVC, through MSE or
-/// WebCodecs; it decodes and encodes VP9, and accepts it in MP4 through
-/// MSE, which a placeholder track would need.
+/// What the design notes' "System video decoders: the routes measured"
+/// rests on, checked against the running CEF (without the media shim) so
+/// that an update that opens a route shows up: Chromium decodes no H.264
+/// or HEVC, through MSE or WebCodecs; it decodes and encodes VP9, and
+/// accepts it in MP4 through MSE, which `.video` re-encodes to.
 extension SelfTest {
     static func videoRouteChecks() async {
         let page = CefPage(url: URL(string: "selftest://media/index.html")!)

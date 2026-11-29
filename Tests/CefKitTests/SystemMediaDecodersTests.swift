@@ -21,6 +21,18 @@ import Testing
         #expect(!CefAppCapabilities.current.hasSystemMediaService)
     }
 
+    /// Renderers learn which kinds are on from the shim switch's value.
+    @Test func theSwitchNamesTheKinds() {
+        typealias Kinds = CefRuntime.Configuration.Services.SystemMediaDecoders
+        #expect(Kinds.audio.switchValue == "audio")
+        // Video takes the direct route unless CEFSWIFT_DIRECT_VIDEO=0.
+        #expect(Kinds.video.switchValue == "video,direct")
+        #expect(([.audio, .video] as Kinds).switchValue == "audio,video,direct")
+        var configuration = CefRuntime.Configuration()
+        configuration.services.systemMediaDecoders = .video
+        #expect(!CefMediaDecoding.isAvailable(configuration: configuration))
+    }
+
     @Test func readsTheValuesADecodeRequestCarries() throws {
         var buffer = CefWireBuffer()
         buffer.append(header: CefWireHeader(target: 7, call: 3, succeeded: true))
@@ -45,6 +57,7 @@ import Testing
     @Test func mediaMessagesAreTold() {
         #expect(CefMediaMessage.isMedia(CefMediaMessage.decode.pointer))
         #expect(CefMediaMessage.isMedia(CefMediaMessage.decoded.pointer))
+        #expect(CefMediaMessage.isMedia(CefMediaMessage.decodeVideo.pointer))
         #expect(!CefMediaMessage.isMedia(CefPageScriptingMessage.call.pointer))
     }
 }

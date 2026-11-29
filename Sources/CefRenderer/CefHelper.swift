@@ -34,9 +34,13 @@ package enum CefHelper {
         var extensions: [CefRendererExtension] = isRenderer ? [PageScripting()] : []
         // The system media decoders: the browser process passes this
         // switch to renderers when the app has them on and carries the
-        // media service.
-        if isRenderer, arguments.contains("--" + CefMediaMessage.rendererSwitch) {
-            extensions.append(MediaShim())
+        // media service; its value lists the kinds, `audio,video`.
+        let mediaSwitch = "--" + CefMediaMessage.rendererSwitch
+        if isRenderer, let argument = arguments.first(where: { $0 == mediaSwitch || $0.hasPrefix(mediaSwitch + "=") }) {
+            let kinds = argument.split(separator: "=", maxSplits: 1).dropFirst().first.map {
+                Set($0.split(separator: ",").map(String.init))
+            } ?? ["audio"]
+            extensions.append(MediaShim(kinds: kinds))
         }
         let process = CefRendererProcess(extensions: extensions, schemes: schemes)
         let app = process.makeApp()

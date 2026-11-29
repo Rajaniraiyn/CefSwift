@@ -99,6 +99,7 @@ enum SelfTest {
         CefRuntime.shared.registerSchemeHandler(scheme: "selftest", domain: "ax", handler: AccessibilityPages())
         CefRuntime.shared.registerSchemeHandler(scheme: "selftest", domain: "loading", handler: LoadingPages())
         CefRuntime.shared.registerSchemeHandler(scheme: "selftest", domain: "media", handler: SystemMediaPages())
+        CefRuntime.shared.registerSchemeHandler(scheme: "selftest", domain: "video", handler: SystemVideoPages())
         CefRuntime.shared.registerSchemeHandler(scheme: "https", domain: "cefswift.test", handler: CapabilityPages())
 
         window = NSWindow(
@@ -228,6 +229,7 @@ enum SelfTest {
         ("relaunch", relaunchChecks),
         ("protectedMedia", protectedMediaChecks),
         ("systemMedia", systemMediaChecks),
+        ("systemVideo", systemVideoChecks),
         ("videoRoutes", videoRouteChecks),
         ("fairPlay", fairPlayChecks),
         ("systemEngine", systemEngineChecks),

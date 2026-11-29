@@ -4,9 +4,10 @@ import SwiftUI
 /// What this build of Chromium decodes, asked the three ways a page asks:
 /// `canPlayType`, `MediaSource.isTypeSupported` and WebCodecs'
 /// `isConfigSupported`. With the gallery's `services.systemMediaDecoders =
-/// .audio`, the system audio codecs answer yes through the first two; H.264
-/// and HEVC answer no everywhere, which is why such pages go to WebKit
-/// (docs/design-notes.md, "System video decoders: measured, not built").
+/// [.audio, .video]`, the system audio codecs, H.264 and HEVC answer yes
+/// through the first two, which the media shim answers; WebCodecs still has
+/// no H.264 or HEVC decoder (docs/design-notes.md, "System video decoders:
+/// the routes measured").
 struct CodecSupportDemo: Demo {
     let title = "Codec Support"
     let summary = "Which audio and video codecs pages can play here, through media elements, Media Source Extensions and WebCodecs."
