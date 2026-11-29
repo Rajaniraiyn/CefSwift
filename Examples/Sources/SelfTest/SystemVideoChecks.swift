@@ -39,7 +39,7 @@ extension SelfTest {
             check("page loads", false)
             return
         }
-        let support = try? await page.evaluateJavaScript("support()")
+        let support = await evaluate(page, "support()")
         check("H.264 and HEVC, alone and with AAC, are supported through MediaSource",
               ["h264", "hevc", "muxed", "hev1"].allSatisfy { support?[$0].boolValue == true },
               detail: support?.text ?? "no result")
@@ -52,7 +52,7 @@ extension SelfTest {
         check("VP9 stays Chromium's own", support?["vp9"].boolValue == true, detail: support?.text ?? "")
 
         for (name, label) in [("h264.mp4", "H.264"), ("hevc.mp4", "HEVC")] {
-            let played = try? await page.evaluateJavaScript("playFile('\(name)')")
+            let played = await evaluate(page, "playFile('\(name)')")
             expectPicture(label + " in <video>", played)
             check("\(label) in <video> has its sound", (played?["rms"].doubleValue ?? 0) > 0.05, detail: played?.text ?? "")
             check("\(label) in <video> goes the VP9 route when the direct route is off", played?["direct"].boolValue == false, detail: played?.text ?? "")
@@ -65,12 +65,12 @@ extension SelfTest {
                       abs((played?["seekedFrame"].doubleValue ?? -99) - 75) <= 2, detail: played?.text ?? "")
             }
         }
-        let controls = try? await page.evaluateJavaScript("playFile('h264.mp4', true)")
+        let controls = await evaluate(page, "playFile('h264.mp4', true)")
         expectPicture("H.264 in <video controls> (VP9 route)", controls)
         check("<video controls> goes the VP9 route", controls?["direct"].boolValue == false, detail: controls?.text ?? "")
         // This page has asked about VP9 (support()), so its MediaSource
         // pages go the VP9 route.
-        let separate = try? await page.evaluateJavaScript("playMSE('separate')")
+        let separate = await evaluate(page, "playMSE('separate')")
         expectPicture("MediaSource H.264 and AAC in two buffers", separate)
         check("MediaSource video: each append fires one updatestart, update and updateend; buffered is one range",
               separate?["videoEvents"].stringValue?.split(separator: ",").count == 3 * (separate?["videoAppends"].intValue ?? -1)
@@ -78,11 +78,11 @@ extension SelfTest {
               detail: separate?.text ?? "")
         check("MediaSource video: addSourceBuffer returns a genuine SourceBuffer",
               separate?["proto"].boolValue == true, detail: separate?.text ?? "")
-        let muxed = try? await page.evaluateJavaScript("playMSE('muxed')")
+        let muxed = await evaluate(page, "playMSE('muxed')")
         expectPicture("MediaSource H.264 and AAC in one buffer", muxed)
         check("MediaSource H.264 and AAC in one buffer has its sound", (muxed?["rms"].doubleValue ?? 0) > 0.05,
               detail: muxed?.text ?? "")
-        let hevc = try? await page.evaluateJavaScript("playMSE('hevc')")
+        let hevc = await evaluate(page, "playMSE('hevc')")
         expectPicture("MediaSource HEVC", hevc)
         expectSurfaces("")
     }
@@ -100,13 +100,24 @@ extension SelfTest {
             check("page loads (CSP without workers)", false)
             return
         }
-        let runs = try? await page.evaluateJavaScript("workerRuns()")
+        let runs = await evaluate(page, "workerRuns()")
         check("CSP without workers: the page's CSP refuses a blob: worker", runs?.boolValue == false, detail: runs?.text ?? "")
-        let played = try? await page.evaluateJavaScript("playFile('h264.mp4')")
+        let played = await evaluate(page, "playFile('h264.mp4')")
         expectPicture("H.264 in <video> (direct route, CSP without workers)", played)
         check("CSP without workers: the picture keeps to the clock (90 % of frames within 35 ms)",
               (played?["clockWithin35"].doubleValue ?? 0) >= 0.9 && (played?["clockFrames"].intValue ?? 0) >= 20,
               detail: played?.text ?? "")
+    }
+
+    /// The script's result, or nil, with a failed check naming the step the
+    /// page was at, when it has not finished in `timeout`: a step that
+    /// stalls fails alone instead of holding up the rest of the probe.
+    private static func evaluate(_ page: CefPage, _ script: String, timeout: Duration = .seconds(40)) async -> CefJSON? {
+        let result = await Bounded.run(timeout) { try? await page.evaluateJavaScript(script) }
+        if case .some(let value) = result { return value }
+        let step = await Bounded.run(.seconds(5)) { try? await page.evaluateJavaScript("window.__step || null") }
+        check("\(script) finishes within \(timeout)", false, detail: "stalled at: \((step ?? nil)?.text ?? "unknown")")
+        return nil
     }
 
     /// Every decoded frame went to the renderer as an IOSurface on its
@@ -133,27 +144,27 @@ extension SelfTest {
             return
         }
         for (name, label) in [("h264.mp4", "H.264"), ("hevc.mp4", "HEVC")] {
-            let played = try? await page.evaluateJavaScript("playFile('\(name)')")
+            let played = await evaluate(page, "playFile('\(name)')")
             expectPicture(label + " in <video> (direct route)", played)
             check("\(label) in <video> (direct route) has its sound, through Web Audio", (played?["rms"].doubleValue ?? 0) > 0.05,
                   detail: played?.text ?? "")
             check("\(label) in <video> goes the direct route", played?["direct"].boolValue == true, detail: played?.text ?? "")
         }
-        let controls = try? await page.evaluateJavaScript("playFile('h264.mp4', true)")
+        let controls = await evaluate(page, "playFile('h264.mp4', true)")
         check("<video controls> keeps the VP9 route", controls?["direct"].boolValue == false && (controls?["advanced"].doubleValue ?? 0) > 0.8,
               detail: controls?.text ?? "")
-        let separate = try? await page.evaluateJavaScript("playMSE('separate')")
+        let separate = await evaluate(page, "playMSE('separate')")
         expectPicture("MediaSource H.264 and AAC in two buffers (direct route)", separate)
         check("MediaSource H.264 (direct route) has its sound", (separate?["rms"].doubleValue ?? 0) > 0.05,
               detail: separate?.text ?? "")
         check("MediaSource H.264 (direct route): one updatestart, update and updateend an append; one range",
               separate?["videoEvents"].stringValue?.split(separator: ",").count == 3 * (separate?["videoAppends"].intValue ?? -1)
                   && separate?["ranges"].intValue == 1, detail: separate?.text ?? "")
-        let muxed = try? await page.evaluateJavaScript("playMSE('muxed')")
+        let muxed = await evaluate(page, "playMSE('muxed')")
         expectPicture("MediaSource H.264 and AAC in one buffer (direct route)", muxed)
-        let hevc = try? await page.evaluateJavaScript("playMSE('hevc')")
+        let hevc = await evaluate(page, "playMSE('hevc')")
         expectPicture("MediaSource HEVC (direct route)", hevc)
-        let element = try? await page.evaluateJavaScript("inspectDirect('h264.mp4')")
+        let element = await evaluate(page, "inspectDirect('h264.mp4')")
         let detail = element?.text ?? "no result"
         check("direct route: srcObject reads null; duration and readyState are the file's",
               element?["srcObject"].boolValue == true && abs((element?["duration"].doubleValue ?? 0) - 4) < 0.1
@@ -392,7 +403,9 @@ struct SystemVideoPages: CefSchemeHandler {
           const at = (320 * 640 + 500) * 4;
           return { n, colour: [d[at], d[at + 1], d[at + 2]] };
         }
+        const step = (name) => { window.__step = name; };
         async function watch(v, seconds) {
+          step('watch: audio graph');
           const ctx = new AudioContext(); const an = ctx.createAnalyser(); an.fftSize = 4096;
           const src = ctx.createMediaElementSource(v); src.connect(an); an.connect(ctx.destination); await ctx.resume();
           const offsets = [], clock = []; let colour = null, presented = 0;
@@ -403,7 +416,9 @@ struct SystemVideoPages: CefSchemeHandler {
             v.requestVideoFrameCallback(onFrame);
           };
           v.requestVideoFrameCallback(onFrame);
+          step('watch: play()');
           const start = v.currentTime; await v.play();
+          step('watch: playing');
           const buf = new Float32Array(4096); let rms = 0;
           for (let i = 0; i < seconds * 10; i++) {
             await wait(100);
@@ -424,13 +439,20 @@ struct SystemVideoPages: CefSchemeHandler {
           } catch (e) { return false; }
         }
         async function seekAndRead(v, time) {
+          step('seek: to ' + time);
           v.currentTime = time;
           await new Promise(r => v.addEventListener('seeked', r, { once: true }));
-          await new Promise(r => v.requestVideoFrameCallback(r));
+          step('seek: waiting for a frame');
+          // The sought frame can reach the screen before 'seeked' is
+          // dispatched, and a paused element shows no later one: a callback
+          // asked for after 'seeked' may never come. The element's picture
+          // is the sought frame either way once 'seeked' has fired.
+          await Promise.race([new Promise(r => v.requestVideoFrameCallback(r)), wait(1000)]);
           return readFrame(v).n;
         }
         async function playFile(name, controls = false) {
           const v = document.createElement('video'); v.width = 640; v.controls = controls; document.body.append(v);
+          step('playFile ' + name + (controls ? ' controls' : '') + ': loading');
           v.src = '/media/' + name;
           await Promise.race([new Promise(r => v.addEventListener('canplay', r, { once: true })), wait(15000)]);
           if (v.error || v.readyState < 3) return { error: v.error ? v.error.code : 'timeout', readyState: v.readyState };
@@ -458,7 +480,8 @@ struct SystemVideoPages: CefSchemeHandler {
           const at = v.currentTime; await wait(300); out.heldWhilePaused = Math.abs(v.currentTime - at) < 0.01;
           out.buffered = v.buffered.length ? [v.buffered.start(0), v.buffered.end(0)] : [];
           v.currentTime = 3; await new Promise(r => v.addEventListener('seeked', r, { once: true }));
-          await new Promise(r => v.requestVideoFrameCallback(r)); await wait(200);
+          // As in seekAndRead: the frame may have been shown already.
+          await Promise.race([new Promise(r => v.requestVideoFrameCallback(r)), wait(1000)]); await wait(200);
           out.seekedFrame = readFrame(v).n; out.currentTime = v.currentTime;
           const tracks = v.captureStream().getTracks().map(t => t.kind);
           out.captureKinds = tracks.join(',');
@@ -518,4 +541,32 @@ struct SystemVideoPages: CefSchemeHandler {
         }
         </script>
         """
+}
+
+/// Waits for an async body for at most a given time, without waiting for
+/// the body to notice: a stalled page script cannot be cancelled.
+@MainActor
+enum Bounded {
+    /// The body's result, or nil when the time ran out first.
+    static func run<T: Sendable>(_ timeout: Duration, _ body: @escaping @MainActor () async -> T) async -> T? {
+        let once = BoundedOnce<T>()
+        return await withCheckedContinuation { continuation in
+            once.continuation = continuation
+            Task { @MainActor in once.resume(.some(await body())) }
+            Task { @MainActor in
+                try? await Task.sleep(for: timeout)
+                once.resume(nil)
+            }
+        }
+    }
+}
+
+/// Resumes a continuation once, from whichever finishes first; both run
+/// on the main actor.
+private final class BoundedOnce<T: Sendable>: @unchecked Sendable {
+    var continuation: CheckedContinuation<T?, Never>?
+    func resume(_ value: T?) {
+        continuation?.resume(returning: value)
+        continuation = nil
+    }
 }
