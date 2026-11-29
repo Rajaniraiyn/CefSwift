@@ -115,11 +115,13 @@ extension SelfTest {
         check("5.1 AAC plays each channel in its place",
               zip(measured, expected).allSatisfy { abs($0 - $1) <= max(12, $1 * 0.03) }, detail: surround?.text ?? "no result")
         // The clock's speed once playing, against the page's own clock.
+        // A virtual Mac's audio clock is not steady, so its rates get twice the margin.
+        let margin = SelfTestReport.isVirtualMachine ? 2.0 : 1.0
         let fast = try? await page.evaluateJavaScript("playFile('aac.m4a', 2, 2, 2)")
-        check("playbackRate 2 plays twice as fast", abs((fast?["rate"].doubleValue ?? 0) - 2) < 0.15,
+        check("playbackRate 2 plays twice as fast", abs((fast?["rate"].doubleValue ?? 0) - 2) < 0.15 * margin,
               detail: fast?.text ?? "no result")
         let slow = try? await page.evaluateJavaScript("playFile('aac.m4a', 2, 2, 0.5)")
-        check("playbackRate 0.5 plays at half speed", abs((slow?["rate"].doubleValue ?? 0) - 0.5) < 0.05,
+        check("playbackRate 0.5 plays at half speed", abs((slow?["rate"].doubleValue ?? 0) - 0.5) < 0.05 * margin,
               detail: slow?.text ?? "no result")
         let immediate = try? await page.evaluateJavaScript("playImmediately('aac.m4a')")
         check("play() right after setting src waits for the takeover and plays",
