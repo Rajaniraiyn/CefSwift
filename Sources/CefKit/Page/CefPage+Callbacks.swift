@@ -9,6 +9,8 @@ import CefBase
 extension CefPage {
     func mainFrameDidStartLoading(_ url: URL?) {
         guard !isBootstrapping else { return }
+        // What the document being left reported goes first.
+        applyPendingDisplayUpdates()
         cancelDecisions { $0 == .page }
         // The page being left is not the one an unresponsive question,
         // or the reload it asked for, was about.
@@ -37,12 +39,14 @@ extension CefPage {
         if !wasDiscarded {
             faviconURL = nil
             favicon = nil
+            pendingDisplay.favicon = nil
         }
     }
 
+    /// Applied with the next display update (``CefDisplayUpdates``).
     func applyTitle(_ title: String) {
         guard !isBootstrapping else { return }
-        self.title = title
+        takeTitle(title)
     }
 
     func applyURL(_ urlString: String) {
@@ -52,6 +56,8 @@ extension CefPage {
 
     func applyLoadingState(isLoading: Bool, canGoBack: Bool, canGoForward: Bool) {
         guard !isBootstrapping else { return }
+        // A load seen to finish shows the title it ended with.
+        applyPendingDisplayUpdates()
         self.isLoading = isLoading
         self.canGoBack = canGoBack
         self.canGoForward = canGoForward
@@ -76,13 +82,14 @@ extension CefPage {
         // The previous icon stays until the new one arrives, so the tab
         // does not flash empty when a page swaps its icon.
         guard let url else {
+            pendingDisplay.favicon = nil
             favicon = nil
             return
         }
         let callback = ImageDownload { [weak self] image in
             // A newer icon, or a new page, may have replaced this one.
             guard let self, self.faviconURL == url else { return }
-            self.favicon = image
+            self.takeFavicon(image)
         }.makeCallback()
         let started: Void? = withHost { host in
             CefStringUtil.withCefString(url.absoluteString) {
@@ -245,8 +252,28 @@ extension CefPage {
         // Closing finishes when the view is gone.
         isChromiumBrowserClosing = true
         releaseParkedNativeView()
-        DispatchQueue.main.async { native.removeFromSuperview() }
+        DispatchQueue.main.async {
+            autoreleasepool { native.removeFromSuperview() }
+            Self.drainEventLoopPool()
+        }
         return true
+    }
+
+    /// Wakes AppKit's event loop with an empty event, so the autorelease
+    /// pool `nextEventMatchingMask` holds is drained now. AppKit and Core
+    /// Animation autorelease views they touch (hiding one asks its layer for
+    /// an action), and that pool is drained only when the next event
+    /// arrives: without one, as in a window nobody moves the pointer over,
+    /// a closed page's view outlived its page by as long as no event came,
+    /// and Chromium finishes closing a page only when its view is
+    /// deallocated (`on_before_close`). Chromium wakes its own loop the
+    /// same way.
+    static func drainEventLoopPool() {
+        guard let event = NSEvent.otherEvent(
+            with: .applicationDefined, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
+            context: nil, subtype: 0, data1: 0, data2: 0)
+        else { return }
+        NSApp.postEvent(event, atStart: false)
     }
 
     /// What a pending delegate decision belongs to, which decides when it
@@ -346,6 +373,7 @@ extension CefPage {
         guard state != .closed else { return }
         hideTooltip()
         releaseParkedNativeView()
+        applyPendingDisplayUpdates()
         if discardPhase == .closing {
             pageDidCloseForDiscard()
             return

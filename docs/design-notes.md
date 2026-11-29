@@ -947,6 +947,124 @@ Measured later the same day, same Mac and method; raw JSON in
   applies only to pages hidden for 5 minutes, so this measurement does
   not show it; neither browser changes Chromium's default for it.
 
+  Measured again (2026-11-29, one run each), most of the browser
+  process's time is neither SwiftUI nor Chromium's own work but CEF's
+  external message pump waiting. `cef_do_message_loop_work` runs
+  Chromium's tasks for up to 10 ms and does not return while a task is
+  due within that time: it polls. A title change in a Chromium-drawn
+  window repaints its tab strip, and the frame that follows keeps tasks
+  coming (the display link, raster tasks finishing, the frame's
+  deadline), so each change costs one slice of exactly 10 ms. Timing
+  every call: about 28 such slices a second, 1.4 s of every 5 s, with 16
+  timer tabs; one tab changing its title 20 times a second alone makes
+  20 to 27 a second. A Chromium trace of that one tab shows 0.28 s of
+  tasks in 6 s (tab strip paint and layout, one frame per change): the
+  rest of the slices is the polling. An Alloy page changing its title as
+  often (the Minimal example) makes none, as nothing of Chromium's
+  redraws. With Chrome's own UI shown and the app's top bar left out the
+  process took 32.1 %, against 35.9 % with it, so the top bar is about
+  4 points. Not running a slice within 100 ms of one that polled to its
+  end (an experiment, not kept: it delays Chromium's main thread) took
+  the browser process to 18.1 %. Getting under Chrome needs Chromium's
+  own message loop (`cef_run_message_loop`, which waits in the run loop
+  as Chrome does) rather than the external pump: see
+  [Chromium's own message loop](#chromiums-own-message-loop). Two smaller changes
+  stay. CefKit applies titles and icons at most once a frame for all
+  pages together (`CefDisplayUpdates`). The Browser example's tab title
+  and tooltip are views of their own, so a title change updates its
+  text, not the tab's body. Neither moves this measurement, because the
+  10 ms slices already batch what arrives within them. Chromium's tab
+  icon is not animating on its own here: in the trace,
+  `TabIcon::UpdateThrobber` runs only in the paint after each title
+  change, and no tab reports loading.
+
+### Chromium's own message loop
+
+Measured on 2026-11-29 with CEF 158 on the same M2 (8 GB, macOS 27.2),
+the Browser example, three runs each, median and range unless noted;
+`bench.py --cefswift-args "-messageLoop chromium"` selects the loop.
+
+**Where the polling is.** `cef_do_message_loop_work` runs
+`RunLoop::RunUntilIdle` on CEF's `MessagePumpExternal`
+(`libcef/browser/browser_message_loop.cc`), made with a time slice of
+0.01 s. Its `Run` calls `DoWork` in a loop and leaves only once the next
+task's run time is more than 10 ms after the slice began. A delayed task
+due inside that window is waited for by calling `DoWork` again and
+again, and with no task queued at all the loop runs out the full 10 ms.
+Chromium's own pumps (`MessagePumpCFRunLoopBase`,
+`MessagePumpNSApplication`) take no part while the external pump is in
+use, and the 10 ms is CEF's constant, not Chromium's. A frame of a
+Chrome-style window posts tasks a few milliseconds apart (begin frame,
+deadline, raster replies), so each title change keeps a slice polling
+to its end.
+
+An embedder decides only when a slice starts. Honouring `delay_ms`
+exactly, coalescing requests to the display's refresh, or ignoring the
+requests made during a slice shorten no slice: the waiting happens
+inside the call, for tasks posted during it. Starting fewer slices does
+(18.1 % in the experiment above) by running Chromium's tasks late. The
+external pump is therefore unchanged.
+
+**Chromium's loop.** `CefRuntime.Configuration.messageLoop = .chromium`
+runs `cef_run_message_loop()` inside the app's run loop
+([architecture](architecture.md#threads)). Chromium then wakes the main
+thread through a run loop source and a timer set for its next task, as
+in Chrome. `bench.py --timers`, 16 tabs:
+
+| CPU, % of a core | External pump | Chromium's loop | Chrome for Testing |
+|---|---|---|---|
+| Browser process | 37.7 (34.9–39.8) | 22.7 (22.0–24.2) | 15.4 |
+| GPU process | 5.2 (5.0–5.5) | 9.3 (9.2–10.0) | 10.9 |
+| Renderers | 2.3 (1.9–2.5) | 3.8 (3.1–4.1) | 10.1 |
+| All processes | 45.3 (42.9–46.9) | 36.3 (34.5–38.2) | 36.6 |
+
+The GPU process and the renderers do more because frames are no longer
+held up behind the polling: each title change's frame of Chromium's
+window is drawn when it is due. The browser process stays above
+Chrome's. A 10 s `sample` of its main thread with Chromium's loop found
+it waiting 58 % of the time; of the rest, about half was Chromium's
+tasks and over a third SwiftUI's hosting-view transactions for the tab
+rail (resolving and drawing the changed titles, then laying out the
+rail's scroll view), at 20 changes a second in the visible tab and one a
+second in each other. Chrome draws one tab strip; the Browser example
+draws its own and keeps Chromium's, under its views, drawing too.
+
+Nothing else measured got worse:
+
+- **Input to paint** (SelfTest `-benchmark frames -frameTiming
+  "chromium timer"`, an offscreen page at 60 Hz, 40 mouse moves to the
+  frame that shows each, two launches of two runs): median 16.1 to
+  19.0 ms, 90th percentile 22.2 to 26.1 ms, against 15.3 to 19.4 ms and
+  22.5 to 25.7 ms with the external pump.
+- **A round trip to a renderer** (`-benchmark evaluate`, 2000
+  `evaluateJavaScript` calls returning an integer, two runs):
+  0.063 to 0.072 ms each, against 0.068 to 0.090 ms.
+- **Launch** (`bench.py`, first launch and relaunch to first contentful
+  paint, 12 of each, the two loops alternating): 624 and 593 ms, against
+  606 and 595 ms. Sixteen tabs loaded in 5.0 to 5.3 s, against 5.7 to
+  7.0 s.
+- **Idle CPU**, 16 tabs without timers, the two loops alternating:
+  1.5 % (0.7–1.6) of a core in all, the browser process 0.8 %,
+  against 1.8 % (1.3–2.0) and 1.2 %. Another app kept the load average
+  between 4.5 and 6 meanwhile, so both are above the 0.9 % measured on a
+  quiet Mac earlier.
+- **SelfTest**: the whole suite run with Chromium's loop passed 1390 of
+  1391 checks; the one failure was a probe crashing as it quit, a probe
+  that runs with the external pump and failed the same way in another run
+  of the unchanged suite. The `lifecycle` group now starts a probe with
+  Chromium's loop and checks that pages load, titles arrive, and that
+  Chromium has shut down when `willTerminate` arrives.
+
+It is not the default. With it, the app's own `-[NSApplication run]` is
+below Chromium's loop for the rest of the process, so
+`-[NSApplication stop:]` no longer ends it; work Chromium posts before
+the app's run loop starts waits for it; and ending the loop makes
+Chromium post `NSApplicationWillTerminateNotification` itself, which
+CefKit drops by swapping `NSNotificationCenter`'s post method for the
+duration of `cef_quit_message_loop()`. The external pump has none of
+these. The Browser example keeps the external pump too, so its other
+measurements here stay comparable.
+
 ## Locale packs, SwiftShader and component updates
 
 Measured on 2026-11-13 with CEF 156.0.28 arm64 on an M3, macOS 27.2.
@@ -1339,6 +1457,65 @@ example takes 3.7 s, of which the phase is 2.0 s, most of it `cef doctor`'s
 checks: it skips SwiftPM when the tool and helper are newer than their
 sources, since SwiftPM's own checks (three builds, each with its own linker flags,
 and their `--show-bin-path`) took 15.7 s to find nothing to do.
+
+## The framework as a binary target
+
+**Measured and not used.** Pull request #27, ported as the first version
+of #41, made CEF a SwiftPM binary target: both architectures' minimal
+distributions merged into one XCFramework zip (`lipo -create` of each
+Mach-O file, everything else unchanged), hosted as a GitHub release asset
+and pinned by checksum, so SwiftPM and Xcode would fetch it while
+resolving the package. Measured with CEF 158.0.6 on an M3:
+
+| | CEF's distributions (kept) | XCFramework binary target (not used) |
+|---|---|---|
+| Download for an arm64 build | 141 MB | 278 MB (both architectures, always) |
+| Download for an x86_64 build | 149 MB | 278 MB |
+| Download for a universal build | 290 MB | 278 MB |
+| An arm64-only zip, same packaging | – | 154 MB |
+| Hosting | CEF's CDN | A release asset per CEF version, never deleted once a tag pins it |
+| `Minimal.app`, arm64 | 306,148 KiB | 306,136 KiB, the same files |
+
+What decided it:
+
+- **A binary target cannot be conditioned on architecture.** Its
+  conditions are platforms, so a package cannot fetch only the slices a
+  build targets; and SwiftPM fetches every remote binary target of every
+  package in the graph when it resolves it, whether or not a product being
+  built uses it (a fixture whose unused binary target named a missing
+  asset failed `swift build` of an unrelated product with
+  `badResponseStatusCode(404)`). Every dependent, a library-only one
+  included, would download 278 MB, about twice what a one-architecture
+  build needs.
+- **CEF's own archives are as small, and already pinned.** The arm64
+  distribution, `.tar.bz2`, is 141 MB against 154 MB for the arm64
+  framework alone as a zip, and `CEF_VERSION.json` already pins each
+  archive's size and SHA-1, so per-architecture fetches need no hosting
+  and no one-way release asset.
+- What the binary target did offer, Xcode embedding the framework itself
+  and a cache shared by every project, is not needed by the Xcode phase,
+  which embeds and signs the framework either way.
+
+So both tracks fetch CEF's distribution for each architecture they build
+for, and merge the two for a universal build
+([Architectures](bundling.md#architectures)). The merge is the same one
+the XCFramework packaging did, with the same checks. Measured on the same Mac:
+
+| `cef bundle --product Minimal` | Downloads | Time | App |
+|---|---|---|---|
+| arm64, empty cache | arm64 (141 MB) | 198 s | 306,136 KiB, arm64 |
+| `--architectures universal` after it | x86_64 only (149 MB), then a 3.2 s merge | 497 s, most of it compiling for x86_64 | 592,916 KiB, both |
+| `--architectures x86_64` after it | Nothing | 150 s | 322,212 KiB, x86_64 |
+| arm64 again | Nothing | 32 s | 306,136 KiB |
+
+The Xcode phase, driven with an Xcode build's environment and an empty
+cache: a Debug build (`ONLY_ACTIVE_ARCH`, `ARCHS` for both) fetched arm64
+alone and took 365 s, most of it building `cefswift` and the helper; an
+archive for both then fetched only x86_64, merged, and made a universal
+helper and framework in 177 s. The universal app runs natively, and under
+Rosetta (`arch -x86_64`) with its browser process in x86_64 and some
+helpers natively; the x86_64 app runs entirely under Rosetta. Each loaded
+its page and quit cleanly. Timings were taken with other builds running.
 
 ## Request filter matching
 

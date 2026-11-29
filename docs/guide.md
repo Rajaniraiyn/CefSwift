@@ -1403,6 +1403,21 @@ the network are not delayed. `nil` keeps 30 times a second throughout:
 CefRuntime.shared.energyPolicy.idleMessageLoopInterval = nil
 ```
 
+That loop is CEF's external message pump. `Configuration.messageLoop =
+.chromium` runs Chromium's own loop instead, as Chrome does: Chromium
+wakes the main thread when each task is due, so nothing polls and the
+interval above does not apply. CefKit starts it inside the app's run
+loop once that is running, and quitting works as before. It is off by
+default; in the Browser example with 16 pages changing their titles 20
+times a second it took the browser process from 38 to 23 % of a core,
+with input latency unchanged
+([design notes](design-notes.md#chromiums-own-message-loop)):
+
+```swift
+var configuration = CefRuntime.Configuration()
+configuration.messageLoop = .chromium
+```
+
 ## Processes
 
 `CefRuntime.shared.taskManager` is Chromium's task manager: an `@Observable`
