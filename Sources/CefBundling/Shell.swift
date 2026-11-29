@@ -19,14 +19,20 @@ enum Shell {
         try launch(process)
 
         // Drain stderr on another thread so neither pipe can fill up and
-        // block the tool.
+        // block the tool. A thread of its own, not a Dispatch worker: when
+        // every cooperative thread is blocked here (as many synchronous
+        // tests at once are, on a 3-core CI runner), Dispatch starts no
+        // worker for the global queue, and a drain queued there never runs.
         let stderr = Output()
-        let group = DispatchGroup()
-        DispatchQueue.global().async(group: group) {
+        let drained = DispatchSemaphore(value: 0)
+        let drain = Thread {
             stderr.data = errPipe.fileHandleForReading.readDataToEndOfFile()
+            drained.signal()
         }
+        drain.name = "Shell stderr"
+        drain.start()
         let outData = outPipe.fileHandleForReading.readDataToEndOfFile()
-        group.wait()
+        drained.wait()
         process.waitUntilExit()
 
         return Result(

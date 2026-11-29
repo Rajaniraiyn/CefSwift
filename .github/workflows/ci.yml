@@ -210,7 +210,10 @@ jobs:
           grep -Eq 'minos 14\.0$' "$RUNNER_TEMP/build-version.txt"
 
       # With the framework's path, the loader tests run instead of skipping.
+      # The suite takes under a minute; a hang fails here, not at the job's
+      # timeout.
       - name: Test
+        timeout-minutes: 10
         env:
           CEF_FRAMEWORK_PATH: ${{ steps.cef.outputs.framework }}
         run: swift test --skip-build
@@ -303,12 +306,14 @@ jobs:
         run: Scripts/restore-mtimes.py --marker .build-sanitizers/.cache-source-commit
 
       - name: Test with Thread Sanitizer
+        timeout-minutes: 25
         run: swift test --sanitize=thread --scratch-path .build-sanitizers/thread
 
       # The default build system links the C helper-startup dylib without
       # the ASan runtime (undefined ___asan_* symbols); the native one
       # links it.
       - name: Test with Address Sanitizer
+        timeout-minutes: 25
         run: swift test --sanitize=address --build-system native --scratch-path .build-sanitizers/address
 
       - name: Record the commit the build is of
