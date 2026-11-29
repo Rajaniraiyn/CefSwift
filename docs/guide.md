@@ -1389,32 +1389,32 @@ CefRuntime.shared.energyPolicy = CefRuntime.EnergyPolicy(reducedOffscreenFrameRa
 Windowed and Chrome-style pages draw at the display's rate in any
 case.
 
-The policy also sets how often CefKit runs Chromium's main-thread loop
-while Chromium is idle. CEF reports the work other threads and processes
-post, but not the timers Chromium's main thread sets for itself, so CefKit
-looks for due work on its own: 30 times a second for a quarter of a
-second after each request, then every `idleMessageLoopInterval` (250 ms
-by default) until the next one. A timer of Chromium's main thread that
-comes due while it is idle runs up to that much late; input, pages and
-the network are not delayed. `nil` keeps 30 times a second throughout:
+Chromium's main-thread work runs in your app's run loop through
+Chromium's own message loop, as in Chrome: Chromium wakes the main thread
+when work arrives or one of its timers is due, and not otherwise, also
+during menus, window drags and modal sessions. Start the runtime before
+the app's run loop (`CefSwiftApp` does; an AppKit app calls
+`CefRuntime.shared.initialize(configuration:)` in `main`, before
+`NSApp.run()`), and `-[NSApplication stop:]` ends `run()` as usual. A
+runtime started later, from inside a running app, still works, but its
+app's outermost loop no longer ends with `stop:`.
 
-```swift
-CefRuntime.shared.energyPolicy.idleMessageLoopInterval = nil
-```
-
-That loop is CEF's external message pump. `Configuration.messageLoop =
-.chromium` runs Chromium's own loop instead, as Chrome does: Chromium
-wakes the main thread when each task is due, so nothing polls and the
-interval above does not apply. CefKit starts it inside the app's run
-loop once that is running, and quitting works as before. It is off by
-default; in the Browser example with 16 pages changing their titles 20
-times a second it took the browser process from 38 to 23 % of a core,
-with input latency unchanged
-([design notes](design-notes.md#chromiums-own-message-loop)):
+`Configuration.messageLoop = .external` uses CEF's external message pump
+instead, which an app whose run loop CefKit must not wrap can choose. It
+polls: each call waits up to 10 ms for work due within that time, and
+since CEF does not report the timers Chromium's main thread sets for
+itself, CefKit also looks for due work on its own, 30 times a second for
+a quarter of a second after each request, then every
+`energyPolicy.idleMessageLoopInterval` (250 ms), so such a timer can run
+that late. In the Browser example with 16 tabs that keep changing their
+titles, the browser process took about 35 % of a core with it, against
+22 % with Chromium's loop; idle, 0.7 % against 0.4 %
+([design notes](design-notes.md#chromes-arrangement-in-swiftui)):
 
 ```swift
 var configuration = CefRuntime.Configuration()
-configuration.messageLoop = .chromium
+configuration.messageLoop = .external
+CefRuntime.shared.energyPolicy.idleMessageLoopInterval = nil  // look 30 times a second
 ```
 
 ## Processes
@@ -4836,9 +4836,9 @@ measure the Browser example beside Chrome and Helium on an 8 GB M2; there:
   did not change measurably.
 - **Idle CPU** with pages that run no timers: 0.5 % of one core with
   1 tab, 0.9 % with 16, against 1.2 % for Chrome with 16; most of it is
-  the browser process. Keep `energyPolicy.idleMessageLoopInterval` at
-  its default: 30 looks a second instead cost the idle browser process
-  about 0.5 % of a core.
+  the browser process. With `messageLoop = .external`, keep
+  `energyPolicy.idleMessageLoopInterval` at its default: 30 looks a
+  second instead cost the idle browser process about 0.5 % of a core.
 
 ## Known limits
 

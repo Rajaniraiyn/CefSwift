@@ -16,3 +16,5 @@ Scripts/bench/bench.py
 <!-- section docs/design-notes.md#chromiums-own-message-loop -->
 
 <!-- section docs/design-notes.md#what-the-cpu-and-memory-changes-cost-a-person -->
+
+<!-- section docs/design-notes.md#chromes-arrangement-in-swiftui -->

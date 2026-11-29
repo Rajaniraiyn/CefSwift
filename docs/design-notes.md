@@ -982,7 +982,9 @@ Measured later the same day, same Mac and method; raw JSON in
 
 Measured on 2026-11-29 with CEF 158 on the same M2 (8 GB, macOS 27.2),
 the Browser example, three runs each, median and range unless noted;
-`bench.py --cefswift-args "-messageLoop chromium"` selects the loop.
+the loop was then an option (`-messageLoop chromium`). It is now the
+default, in Chrome's arrangement: see
+[Chrome's arrangement in SwiftUI](#chromes-arrangement-in-swiftui).
 
 **Where the polling is.** `cef_do_message_loop_work` runs
 `RunLoop::RunUntilIdle` on CEF's `MessagePumpExternal`
@@ -1055,15 +1057,137 @@ Nothing else measured got worse:
   Chromium's loop and checks that pages load, titles arrive, and that
   Chromium has shut down when `willTerminate` arrives.
 
-It is not the default. With it, the app's own `-[NSApplication run]` is
-below Chromium's loop for the rest of the process, so
-`-[NSApplication stop:]` no longer ends it; work Chromium posts before
-the app's run loop starts waits for it; and ending the loop makes
-Chromium post `NSApplicationWillTerminateNotification` itself, which
-CefKit drops by swapping `NSNotificationCenter`'s post method for the
-duration of `cef_quit_message_loop()`. The external pump has none of
-these. The Browser example keeps the external pump too, so its other
-measurements here stay comparable.
+It was not the default then. Started from inside the app's run loop,
+the app's own `-[NSApplication run]` stayed below Chromium's loop for the
+rest of the process, so `-[NSApplication stop:]` no longer ended it.
+Ending the loop also makes Chromium post
+`NSApplicationWillTerminateNotification` itself, which CefKit drops by
+swapping `NSNotificationCenter`'s post method for the duration of
+`cef_quit_message_loop()`.
+
+### Chrome's arrangement in SwiftUI
+
+Measured on 2026-11-29 with CEF 158.0.6 on the same M2 (8 GB, macOS
+27.2.1), against Chrome for Testing 158.0.8127.88, while other work kept
+the load average between 3 and 5. `Scripts/bench/ux.py`: a measuring page
+in front, changing its title every 50 ms, and 15 of bench.py's timer
+pages behind it, as `bench.py --timers` with 16 tabs; three runs of each
+browser, alternating, median.
+
+**Chromium's loop below the app's.** Chrome calls
+`-[NSApplication run]` from inside Chromium's message loop
+(`MessagePumpNSApplication::DoRun` finds `NSApp` not running). CefKit now
+does the same: `-[CefApplication run]` runs `cef_run_message_loop()`,
+which calls `run` again, and the override runs AppKit's loop
+([architecture](architecture.md#threads)). A `sample` of the Browser
+example's main thread shows Chrome's stack under SwiftUI's `App.main()`.
+`stop:` ends both loops and `run()` returns, as without Chromium; a later
+`run()` starts both again. SelfTest's `lifecycle` group checks both: a
+nested `run()` ended by `stop:`, and (probe `stopRun`) the outermost one,
+run again from `main`, with pages answering after each. With `stop:`
+working, Chromium's loop became the default in the library and in the
+Browser example; `.external` stays for an app that starts the runtime
+after its run loop or does not want that loop wrapped. The whole SelfTest
+suite with it as the default passed 1445 of 1453 checks; the eight
+failures were the `systemPrompts` group's watch, which counted any call
+with Chromium's frames below it, and so AppKit's own
+`NSUserNotificationCenter` call as the app finishes launching. With that
+call left out, the group passes.
+
+**Where the browser process's time went.** A 10 s `sample` of the main
+thread in each, share of samples:
+
+| Main thread | Chromium's loop, before | After | Chrome for Testing |
+|---|---|---|---|
+| Waiting | 66 % | 75 % | 85 % |
+| Chromium's tasks | 13 % | 13 % | 11 % |
+| AppKit's display cycle (layout, drawing, Core Animation commit) | 7 % | 7 % | 1 % |
+| SwiftUI transactions (`NSHostingView`) | 10 % | 1 % | – |
+
+Chromium's own work costs about what it costs in Chrome. The rest was
+the Browser example's tab rail: each title change of a page, 20 a second
+in front and one a second in each tab behind it, was a SwiftUI
+transaction of the window's top bar, laid out in the next display cycle.
+The rail now draws a tab's title with an AppKit view of its own
+(`TabTitle`, an `NSViewRepresentable` that follows the title with
+Observation, outside SwiftUI, with a fixed height so a new title never
+lays the rail out again); its tooltip and VoiceOver label follow a title
+that keeps changing at most once a second, all tabs' together on one
+deadline (`SettledTitle`). A title shown with SwiftUI's `Text` and a
+change applied once per display frame (`CefDisplayUpdates`) was not
+enough: each frame with a change was still a transaction. What is left
+of the display cycle is mostly AppKit's own work for the window title
+Chromium sets on each change (`-[NSWindow _dosetTitle:]`, which Chrome
+pays too) and drawing the titles. CefChromium also stopped saving the
+session file when only a title changed (it did once a second here).
+
+**Results**, `ux.py`, three runs each (range in brackets):
+
+| | CEF's external pump (before) | Chromium's loop, after | Chrome for Testing |
+|---|---|---|---|
+| Browser process CPU, % of a core | 35.3 (34.1–37.3) | 21.6 (20.6–21.7) | 16.8 (16.7–16.9) |
+| All processes CPU, % | 41.6 (40.7–43.3) | 34.0 (32.6–34.1) | 34.6 (33.7–35.0) |
+| Browser process wake-ups a second | 19 | 47 (39–51) | 32 |
+| Frames dropped: page in front (5 s), scrolling, resizing | 0, 0, 0 | 0, 0, 0 | 0, 0, 0 |
+| Frame interval, 99th percentile, ms | 18.7 | 18.5 | 16.8 |
+| `setTimeout(16)` late, median / 95th percentile, ms | 2.0 / 2.6 | 2.0 / 2.2 | 2.1 / 2.2 |
+| Key press round trip (`Input.dispatchKeyEvent`), median / 95th, ms | 0.8 / 2.6 | 1.4 / 4.6 | 1.6 / 4.6 |
+| Key press to the frame showing it, median / 95th, ms | 0.5 / 0.9 | 1.1 / 1.9 | 1.0 / 1.7 |
+
+An earlier round, with the tooltips' once-a-second deadline kept per
+tab, gave 20.1 % against Chrome's 14.3 % for the browser process and
+32.1 % against 31.3 % for all. Chromium's loop with the old rail took the
+browser process to 23.6 % (22.5–24.6, two runs) and all processes to
+33.7 %. The input figures go through the DevTools protocol and so
+through the browser's main thread; the external pump answers fastest
+because it polls, which is what costs it the CPU. Frame intervals are
+the same in every CefSwift configuration, 18.2 to 18.7 ms at the 99th
+percentile against Chrome's 16.8, with no frame dropped under load in
+either: a difference in when frames start, not in how many, and not from
+the message loop. The browser process wakes more often than Chrome's
+under this load, though its CPU time is lower than before; which of its
+threads wake was not measured (it needs `powermetrics`, which needs
+root).
+
+**Idle**, `ux.py --quiet` (the measuring page alone, nothing changing),
+two runs each, 30 s:
+
+| | CEF's external pump (before) | Chromium's loop, after | Chrome for Testing |
+|---|---|---|---|
+| Browser process CPU, % | 0.74 | 0.43 | 0.62 |
+| All processes CPU, % | 0.83 | 0.53 | 1.29 |
+| Browser process wake-ups a second | 6.9 | 1.7 | 4.0 |
+
+Idle, nothing ticks: the external pump's quarter-second look is gone, and
+the browser process wakes less than Chrome's.
+
+**Chromium's own timers.** SelfTest `-benchmark chromiumTimers`: a
+timer posted from inside a Chromium main-thread task, as Chromium's code
+sets them, after 400 ms of quiet:
+
+| Delay | Chromium's loop, late: median / 95th, ms | External pump |
+|---|---|---|
+| 1 ms | 0.6 / 15.3 | 0.2 / 0.5 |
+| 16 ms | 0.7 / 7.7 | 5.7 / 27.5 |
+| 50 ms | 7.7 / 8.9 | 0.5 / 21.5 |
+| 100 ms | 7.0 / 9.4 | 0.7 / 15.2 |
+| 250 ms | 7.1 / 9.0 | 0.2 / 5.6 |
+
+Twenty timers of each delay, one run each. With Chromium's loop, longer
+timers run about 7 ms late, the same with `--disable-features=AlignWakeUps`;
+Chromium gives a delayed task 8 ms of leeway by default and Chrome runs
+the same pump, so this is likely Chrome's behaviour too, though this test
+cannot reach into Chrome to show it. The external pump is closer to the
+time in the median because it keeps looking 30 times a second for a
+quarter of a second after each request, which is what it spends its CPU
+on, and later in the tail.
+
+**Still above Chrome.** Under this load the browser process stays about
+5 points above Chrome's, all processes level. Most of it is drawing two
+tab strips: Chromium's, under the app's views, still lays out and paints
+each title change, and the app's draws it again. CEF offers no way to
+take Chromium's strip out of a normal window
+([Tabs](#tabs-chromiums-tab-strip-under-the-apps-own)).
 
 ### What the CPU and memory changes cost a person
 

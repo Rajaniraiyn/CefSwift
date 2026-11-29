@@ -47,6 +47,12 @@ enum SelfTest {
             let parts = item.split(separator: "=", maxSplits: 1).map(String.init)
             configuration.extraCommandLineSwitches[parts[0]] = parts.count > 1 ? parts[1] : nil
         }
+        // -messageLoop external or chromium, for benchmarks.
+        switch UserDefaults.standard.string(forKey: "messageLoop") {
+        case "external": configuration.messageLoop = .external
+        case "chromium": configuration.messageLoop = .chromium
+        default: break
+        }
         configuration.rootCacheDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("cefswift-selftest-\(ProcessInfo.processInfo.processIdentifier)")
         // relaunchChecks() starts this app a second time on the same cache
@@ -157,6 +163,12 @@ enum SelfTest {
             }
         }
         NSApp.run()
+        // The stopRun probe's stop: returned here; run again, as an app
+        // that runs its loop in steps would, and finish the probe.
+        if probe == "stopRun", !stopRunReturned {
+            stopRunReturned = true
+            NSApp.run()
+        }
     }
 
     // MARK: Checks

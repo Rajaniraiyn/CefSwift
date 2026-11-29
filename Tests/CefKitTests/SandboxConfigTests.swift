@@ -25,16 +25,16 @@ import Testing
         #expect(mapped.raw.no_sandbox == 1)
     }
 
-    @Test func messagePumpIsExternalByDefault() {
+    @Test func chromiumMessageLoopIsTheDefault() {
         let mapped = MappedCefSettings(configuration: CefRuntime.Configuration(), frameworkDirectory: nil)
-        #expect(mapped.raw.external_message_pump == 1)
-    }
-
-    @Test func chromiumMessageLoopTurnsTheExternalPumpOff() {
-        var config = CefRuntime.Configuration()
-        config.messageLoop = .chromium
-        let mapped = MappedCefSettings(configuration: config, frameworkDirectory: nil)
         #expect(mapped.raw.external_message_pump == 0)
         #expect(mapped.raw.multi_threaded_message_loop == 0)
+    }
+
+    @Test func externalMessageLoopTurnsTheExternalPumpOn() {
+        var config = CefRuntime.Configuration()
+        config.messageLoop = .external
+        let mapped = MappedCefSettings(configuration: config, frameworkDirectory: nil)
+        #expect(mapped.raw.external_message_pump == 1)
     }
 }

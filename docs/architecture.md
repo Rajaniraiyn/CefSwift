@@ -183,26 +183,52 @@ CEF objects are intrusively reference-counted.
 
 ## Threads
 
-Chromium's UI thread is the app's main thread. CEF runs with an external
-message pump driven from the main run loop (`CefMessagePump`), so SwiftUI and
-Chromium share one thread, and the public API is `@MainActor`.
+Chromium's UI thread is the app's main thread, so SwiftUI and Chromium
+share one thread, and the public API is `@MainActor`. `CefMessagePump`
+puts Chromium's work in the app's run loop one of two ways
+(`Configuration.messageLoop`).
 
-With `Configuration.messageLoop = .chromium`, `CefMessagePump` instead
-calls `cef_run_message_loop()` from a one-shot run loop timer (default
-mode) once `-[NSApplication run]` is running. Chromium's main-thread pump
-(`MessagePumpNSApplication`, chosen because `CefApplication` adopts
-`CrAppProtocol`) finds `NSApp` running and takes events itself with
-`nextEventMatchingMask:` in the default mode, so the app's own loop is
-below it on the stack for the rest of the process. Its work source and
-delayed-work timer are in the common modes. A timer rather than a block
-on the main queue starts it: a block would hold the main queue, and the
-main actor with it, for as long as the loop runs. Quitting closes the
-pages as before, then calls `cef_quit_message_loop()`; the loop returns
-once Chromium's keep-alives are gone, and `terminate:` runs again to shut
-Chromium down. Releasing the last keep-alive makes Chromium post
+**Chromium's own loop** (`.chromium`, the default) is Chrome's
+arrangement. With `external_message_pump` off, Chromium's main-thread
+pump is `MessagePumpCrApplication` (`CefApplication` adopts
+`CrAppProtocol`): a run loop source for posted work and a run loop timer
+set to the next delayed task, both in the common modes, so the main
+thread wakes exactly when work arrives or comes due, during menus,
+window drags and modal sessions too, and not otherwise. That pump runs
+work only while `cef_run_message_loop()` is on the stack. When the
+runtime starts before the app's run loop (from `main`, as `CefSwiftApp`
+does), `-[CefApplication run]` calls `cef_run_message_loop()`, and
+Chromium (`MessagePumpNSApplication::DoRun`) finds `NSApp` not running
+and calls `-[NSApplication run]` itself, which reaches the override again
+and runs AppKit's loop: the stack Chrome has. `stop:` of that loop
+returns from Chromium's too, so the app's `run()` returns as it would
+without Chromium; a later `run()` starts both again. Started after
+the app's loop is running, `CefMessagePump` starts
+`cef_run_message_loop()` from a one-shot run loop timer (default mode)
+instead; Chromium then takes events itself with `nextEventMatchingMask:`
+in the default mode, the app's loop stays below it for the rest of the
+process, and `stop:` of the app's outermost loop does nothing
+(`CefApplication` logs it). A timer rather than a block on the main
+queue starts it: a block would hold the main queue, and the main actor
+with it, for as long as the loop runs.
+
+Quitting closes the pages, then calls `cef_quit_message_loop()`; the
+loop returns once Chromium's keep-alives are gone, AppKit's loop runs
+again, and `terminate:` runs again to shut Chromium down. Releasing the
+last keep-alive makes Chromium post
 `NSApplicationWillTerminateNotification` itself
 (`chrome::HandleAppExitingForPlatform`); CefKit drops that one post, so
 observers hear it once, from AppKit, after `cef_shutdown()`.
+
+**CEF's external pump** (`.external`): `cef_do_message_loop_work` from a
+one-shot run loop timer in the common modes, at the times
+`on_schedule_message_pump_work` asks for. CEF reports work other threads
+post, but not the timers Chromium's main thread sets for itself while it
+works, so the pump also looks on its own: 30 times a second for a quarter
+of a second after each request, then every
+`EnergyPolicy.idleMessageLoopInterval`. Each call polls for up to 10 ms
+while a task is due within that time
+([design notes](design-notes.md#chromiums-own-message-loop)).
 
 CEF calls a few handlers on other threads. Where each arrives, from the C
 API's comments (CEF 158's headers) and checked with `cef_currently_on`
@@ -698,7 +724,7 @@ runs each). Surfaces of 1280×800 pixels are a 1280×800 view at 1× (a
 The display shows at most 60 of those frames a second. A 5120×3200 copy
 takes 1.5–2.4 ms of GPU time and holds the main thread for 2.6–4.2 ms;
 smaller copies hold it for 1.6–3.4 ms, mostly waiting for completion.
-That wait slows CEF's message loop, so Chromium delivers fewer frames.
+That wait holds Chromium's main thread, so Chromium delivers fewer frames.
 Chromium's surfaces count toward the GPU process, the copies toward the
 app.
 

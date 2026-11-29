@@ -1,5 +1,10 @@
 # Contributing
 
+Before your first pull request merges, sign the
+[Contributor License Agreement](CLA.md): the CLA check asks for a one-line
+comment on the pull request, once. You keep your copyright; the agreement
+lets the project relicense later (it is MIT today).
+
 ## Build and test
 
 ```sh

@@ -18,6 +18,7 @@ import Darwin
 /// - `ux`: pacing, timers, clicks, titles, page switches and resize edges
 ///   of a windowed page, for comparing settings.
 /// - `services`: latency, cost and load behaviour of the service-host calls.
+/// - `chromiumTimers`: how late Chromium's own main-thread timers run.
 @MainActor
 enum Benchmarks {
     static var requested: String? { UserDefaults.standard.string(forKey: "benchmark") }
@@ -35,6 +36,7 @@ enum Benchmarks {
         case "animation": await animation()
         case "ux": await ux()
         case "services": await services()
+        case "chromiumTimers": await chromiumTimers()
         case "bridge", "evaluate", "codec", "axingest", "devtools": await transport(name)
         default: print("bench error: unknown benchmark \(name)")
         }

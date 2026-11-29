@@ -1,7 +1,7 @@
 # Setup, bundling and shipping
 
 Details: `docs/bundling.md` in the CefSwift checkout, or
-https://rajaniraiyn.dev/cefswift/ship/tracks.
+https://rajaniraiyn.dev/CefSwift/ship/tracks.
 
 ## Package
 

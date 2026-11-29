@@ -41,6 +41,7 @@
     "Scripts/generate-media-shim.py",
     "Scripts/measure-footprint.py",
     "Scripts/measure-services.py",
+    "Scripts/bench/*",
     "Scripts/check-xcode-example.sh",
     "Scripts/xcode-embed.sh",
     "Scripts/compat-matrix.py",

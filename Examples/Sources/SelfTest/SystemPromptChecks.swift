@@ -219,7 +219,12 @@ final class SystemPromptWatch: Sendable {
             let original = unsafeBitCast(method_getImplementation(method), to: Getter.self)
             let label = "\(NSStringFromClass(type)).\(name)"
             let replacement: @convention(block) (AnyClass) -> AnyObject = { type in
-                if Thread.callStackSymbols.contains(where: { $0.contains("Chromium Embedded Framework") }) {
+                // With Chromium's own message loop, Chromium's frames are
+                // below AppKit's run loop, so AppKit's own call as the app
+                // finishes launching has them too.
+                let stack = Thread.callStackSymbols
+                if stack.contains(where: { $0.contains("Chromium Embedded Framework") }),
+                   !stack.contains(where: { $0.contains("_sendFinishLaunchingNotification") }) {
                     SystemPromptWatch.shared.use.withLock { $0.notificationCenterCalls.append(label) }
                 }
                 return original(type, selector)

@@ -88,6 +88,41 @@ public final class CefApplication: NSApplication, CefAppProtocol {
         unsafeBitCast(implementation, to: Setter.self)(self, selector, value as AnyObject?, attribute.rawValue as NSString)
     }
 
+    /// How many `run()` calls are on the stack.
+    private var runDepth = 0
+
+    /// With ``CefRuntime/MessageLoop/chromium``, the outermost call runs
+    /// Chromium's message loop, which calls this again to run AppKit's, as
+    /// Chrome's application does: Chromium's work then arrives through its
+    /// own run loop source and timer, and `stop:` still ends this call.
+    public override func run() {
+        runDepth += 1
+        defer { runDepth -= 1 }
+        guard runDepth == 1, let pump = CefRuntime.shared.messagePump, pump.wantsToRunApplication else {
+            super.run()
+            return
+        }
+        if pump.runApplication() == .quit {
+            // Termination goes on in AppKit's loop.
+            super.run()
+        }
+    }
+
+    /// Notes a `stop:` of the outermost run loop, which ends Chromium's loop
+    /// below it too (``run()``).
+    public override func stop(_ sender: Any?) {
+        if modalWindow == nil, let pump = CefRuntime.shared.messagePump {
+            if pump.runsUnderApplication {
+                // runDepth is 2 in the app's loop under Chromium's.
+                if runDepth <= 2 { pump.applicationAskedToStop = true }
+            } else if pump.isRunningChromiumLoop, runDepth <= 1, !pump.isQuittingChromiumLoop {
+                CefLog.error("CefSwift: stop: cannot end the app's run loop while Chromium's runs inside it; "
+                             + "initialize CefRuntime before the app's run loop starts, or use MessageLoop.external")
+            }
+        }
+        super.stop(sender)
+    }
+
     /// Quitting closes every page first, so pages can run `beforeunload`
     /// and state is flushed; the runtime calls back here once they are gone.
     public override func terminate(_ sender: Any?) {
