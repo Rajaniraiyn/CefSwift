@@ -184,6 +184,7 @@ enum SelfTest {
         ("offscreen", offscreenPageChecks),
         ("hosting", hostingChecks),
         ("tooltips", tooltipChecks),
+        ("input", inputChecks),
         ("popups", popupBlockingChecks),
         ("externalProtocols", externalProtocolChecks),
         ("backForward", backForwardChecks),

@@ -89,6 +89,22 @@ and says so. Move both at once with
 `Scripts/update-cef.py --to latest --api-version latest`, then adapt the
 Swift code.
 
+After the move, look for what the new version adds and changes:
+`grep -rn 'CEF_API_ADDED(<version>)\|CEF_API_REMOVED(<version>)'
+Sources/CCef/include/include` lists every gated member, enum value and
+function. Members appended to a struct (CEF versions append, never
+reorder) compile in and stay null until CefSwift sets them; new enum values
+need a case wherever Swift maps the enum; removed members fail the build
+where Swift uses them.
+
+The move from 15600 to 15800 (2026-11-29, CEF 158.0.6) added three bound
+functions (`cef_keyboard_input_event_from_mac_event`, its `_ex` variant and
+`cef_windows_key_code_from_dom_code_and_key`), the portable input members
+of `cef_browser_host_t` and `cef_client_t.get_input_handler`, and enum
+values such as `TS_EVICTED_FOR_MEMORY`. It removed nothing CefSwift used
+and needed no change to existing code: the new values got their mappings
+and the input events their API ([API coverage](api-coverage.md#portable-input-api-version-15800)).
+
 ## Running the scripts
 
 ```sh

@@ -3950,6 +3950,48 @@ in incognito only when allowed, one by one; they never run in Alloy-style
 pages' own interface, but their content scripts and network rules do
 apply to pages there.
 
+## Input events
+
+`CefPage` sends clicks, keys, scrolls and gestures straight to a page's
+web content, with CEF's portable input events. The same calls drive a
+windowed page, a Chrome-style one and an offscreen one, with no AppKit
+events, no DevTools session, and events the page sees as trusted
+(`isTrusted`), so automation and agents can drive any page:
+
+```swift
+page.hostViewDidBecomeKey()                    // keys go to the focused page
+page.click(at: CGPoint(x: 120, y: 105))        // points from the view's top-left
+page.typeText("Ada Lovelace")
+page.press(.enter)
+page.press(CefKeyboardInputEvent.Key("a"), modifiers: [.command])
+page.scroll(at: CGPoint(x: 200, y: 200), by: CGVector(dx: 0, dy: -300))   // down
+
+// One event at a time, with every field:
+page.send(CefMouseInputEvent(.down, at: CGPoint(x: 10, y: 10), button: .right, clickCount: 1))
+page.send(CefGestureInputEvent(.pinchUpdate, at: CGPoint(x: 200, y: 200), scale: 1.1))
+```
+
+- Positions are points from the top-left of the page's view. The screen
+  position each event also carries is worked out from the view's window.
+- Keys carry their identity and text as they are (Chromium's DOM code and
+  DOM key), so the result does not depend on the Mac's keyboard layout.
+  `typeText(_:)` sends a key down, a character and a key up per
+  character; a US keyboard's key for it gives `KeyboardEvent.code`.
+  `CefKeyboardInputEvent(_:)` converts an `NSEvent` with Chromium's own
+  mapping and the current layout.
+- Events go to web content only: no AppKit control, menu or input method
+  sees them. Command-A reaches the page's key listeners, and does not
+  select all, which on the Mac is the Edit menu's work; use `selectAll()`.
+- Chromium routes input by hit-testing what the page has drawn, and
+  drops events sent before the page's first frames.
+
+How long events take to reach a page is in
+[Portable input events, measured](design-notes.md#portable-input-events-measured).
+
+The offscreen methods (`sendMouseMove(to:modifiers:)` and the rest, see
+[Offscreen rendering](#offscreen-rendering)) remain for hosts that
+forward AppKit events to an offscreen page.
+
 ## DevTools
 
 `page.devTools` speaks the

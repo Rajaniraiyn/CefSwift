@@ -8,7 +8,8 @@ something exists before they reach for `page.devTools` or a command-line
 switch.
 
 The audit was made on 2026-11-28 against CEF 158.0.6 (Chromium
-158.0.8127.89) with the C API pinned at `CEF_API_VERSION` 15600
+158.0.8127.89) with the C API pinned at `CEF_API_VERSION` 15600, then moved to 15800 on
+2026-11-29
 (`Sources/CCef/include/ccef_config.h`). A struct member or exported
 function counts as used when a Swift source of `CefKit`, `CefChromium`,
 `CefPasskeys`, `CefRenderer`, `CefBase` or `CefSwiftUI` names it; the
@@ -27,19 +28,20 @@ without public types of their own, and Swift and Foundation replace CEF's
 URL, Base64, JSON, MIME, XML, ZIP and file utilities. Those rows are at the
 end ([Utilities CefSwift uses internally](#utilities-cefswift-uses-internally)).
 
-## API added after the pin
+## Portable input (API version 15800)
 
-CEF 158 adds members at API version 15800 that the 15600 pin does not
-compile in. Using them means moving the pin
-([automation](automation.md#moving-cef_api_version)); until then they are
-**Missing**.
+CEF 158's API version 15800, which CefSwift pins since 2026-11-29, adds
+input events that reach windowed and Chrome-style pages as well as
+offscreen ones ([moving the pin](automation.md#moving-cef_api_version)).
 
-| CEF API | What it does | Who would use it |
+| CEF API | CefSwift | Status |
 |---|---|---|
-| `cef_browser_host_t.send_keyboard_event`, `send_mouse_event`, `send_gesture_event`, `send_wheel_event` | Portable input snapshots injected into web content, for windowed pages as well as offscreen ones, from any thread | Automation and agents that drive a windowed page without the DevTools Protocol's `Input` domain |
-| `cef_client_t.get_input_handler`, `cef_input_handler_t` (`on_pre_keyboard_event`, `on_keyboard_event`, `on_pre_mouse_event`, `on_pre_gesture_event`) | Sees and can swallow input before web content gets it | Gesture and shortcut handling for windowed pages |
-| `cef_keyboard_input_event_from_mac_event_ex` and the other `cef_input_event_utils_capi.h` functions | Converts an `NSEvent` into CEF's portable keyboard event | The offscreen view's key translation (`CefKeyCodes.swift` does this by hand today) |
-| `cef_window_delegate_t` and `cef_textfield_delegate_t.on_keyboard_event` (15800 variants) | Portable keyboard events for CEF Views | Only CEF Views controls, which CefSwift does not expose |
+| `cef_browser_host_t.send_mouse_event`, `send_wheel_event`, `send_keyboard_event`, `send_gesture_event` | `CefPage.send(_:)` with `CefMouseInputEvent`, `CefWheelInputEvent`, `CefKeyboardInputEvent`, `CefGestureInputEvent`; `click(at:button:clickCount:modifiers:)`, `typeText(_:)`, `press(_:modifiers:)`, `scroll(at:by:modifiers:)` | Exposed (gestures: scroll, pinch and taps; the gesture struct's fling, touch-correlation and cursor-control members are not) |
+| `cef_keyboard_input_event_from_mac_event`, `cef_windows_key_code_from_dom_code_and_key` | `CefKeyboardInputEvent(_:)` from an `NSEvent`; the Windows key code of a `Key` | Exposed |
+| `cef_keyboard_input_event_from_mac_event_ex` | — | Not exposed: a chosen keyboard layout, for replaying recorded input; the plain conversion uses the current one |
+| `cef_client_t.get_input_handler`, `cef_input_handler_t` (`on_pre_keyboard_event`, `on_keyboard_event`, `on_pre_mouse_event`, `on_pre_gesture_event`) | `page(_:handleKeyEvent:isBeforePage:)` through `cef_keyboard_handler_t` | Missing: seeing and swallowing mouse and gesture input before a windowed page gets it. Keys already reach the page delegate through the keyboard handler, which CEF still calls |
+| `cef_window_delegate_t.on_keyboard_event`, `cef_textfield_delegate_t.on_keyboard_event` | — | Not exposed: CEF Views controls, which CefSwift does not expose |
+| `TS_EVICTED_FOR_MEMORY` | `CefTerminationReason.evictedForMemory` | Exposed |
 
 `cef_browser_host_t.set_ax_viewport_collapse` is `CEF_EXPERIMENTAL` and is
 left out with every experimental member.

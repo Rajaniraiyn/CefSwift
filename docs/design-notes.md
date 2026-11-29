@@ -157,6 +157,28 @@ Measured and left alone:
   consistent only between Chromium's transactions, which nothing outside
   Chromium can tell, so a read-only snapshot is not sound either.
 
+## Portable input events, measured
+
+CEF's API version 15800 sends input to web content directly
+(`send_mouse_event`, `send_keyboard_event`, `send_wheel_event`,
+`send_gesture_event`). Measured on 2026-11-29 (CEF 158.0.6, M2, macOS
+27.2.1, three runs of `SELFTEST_TIMINGS=1 SELFTEST_ONLY=input`), from
+sending the first event in Swift to the page's event, on the wall clock
+both processes share:
+
+| Page | 6 key presses (17 events) → last `input` event | A wheel event → first `scroll` event |
+|---|---|---|
+| Windowed | 1.0–1.7 ms | 2.1–22.8 ms |
+| Chrome style | 1.0–1.3 ms | 9.9–23.7 ms |
+| Offscreen | 1.0–1.3 ms | 7.4–18.2 ms |
+
+Key events are delivered without waiting for a frame; a scroll waits for
+the compositor's next frame, which is most of the spread. Events sent
+before a page has drawn its first frames are dropped: the first SelfTest
+run, which clicked right after the load finished, saw the click lost in
+windowed and offscreen pages and kept in a Chrome-style one, so the
+checks wait for two animation frames first.
+
 ## Extensions: Chromium's own, through `chrome://extensions`
 
 Measured with SelfTest's survey (`SELFTEST_ONLY=extensions

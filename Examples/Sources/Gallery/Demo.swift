@@ -50,6 +50,7 @@ enum Demos {
         ContextMenuDemo(),
         PDFDemo(),
         DevToolsDemo(),
+        InputEventsDemo(),
 
         EvaluateJavaScriptDemo(),
         BridgeDemo(),
