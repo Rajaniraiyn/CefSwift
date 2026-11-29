@@ -102,6 +102,7 @@ The runtime, page, window and profile APIs are `@MainActor`.
   - [Services](#services)
   - [System media decoders](#system-media-decoders)
   - [FairPlay in Chromium pages](#fairplay-in-chromium-pages)
+- [Shipping updates with Sparkle](#shipping-updates-with-sparkle)
 - [Footprint and launch time](#footprint-and-launch-time)
   - [What every bundle does](#what-every-bundle-does)
   - [What the presets turn off](#what-the-presets-turn-off)
@@ -2919,7 +2920,8 @@ service pages get none of a profile's page policy.
 
 `profile.requestFilter` sees the network requests of every page of the
 profile and of their service and shared workers, and returns `.allow`,
-`.block`, `.redirect(_:)`, `.setHeaders(_:)` or `.restrictCookies(to:)`.
+`.block`, `.redirect(_:)`, `.setHeaders(_:)`, `.restrictCookies(to:)` or
+`.rewriteResponse(_:)`.
 A page with a `requestFilter` of its own uses that one for its own
 requests instead. The app's own requests ([Requests through Chromium's
 network stack](#requests-through-chromiums-network-stack)) are not
@@ -2952,9 +2954,41 @@ second label (`example.co.uk`); it has no public suffix list.
 
 `.restrictCookies(to: [])` sends the request without the profile's cookies
 and saves none its response sets (`get_cookie_access_filter`); `.save` or
-`.send` lets one direction through. A filter cannot change a response: CEF
-lets an embedder change a request before it is sent, not a response's
-headers in place, and CefKit offers no response rewriting.
+`.send` lets one direction through.
+
+`.rewriteResponse(_:)` rewrites the body of the request's response. Its
+`CefResponseRewriter` sees the response's status and headers once they
+arrive and returns the rewrite for the body, or `nil` to let the response
+through untouched:
+
+```swift
+profile.requestFilter = CefRequestFilter(hosts: ["example.com"], resourceTypes: [.mainFrame]) { _ in
+    .rewriteResponse(CefResponseRewriter { response in
+        guard response.mimeType == "text/html" else { return nil }
+        return { body in
+            Data(String(decoding: body, as: UTF8.self)
+                .replacingOccurrences(of: "</head>", with: "<style>.ad { display: none }</style></head>").utf8)
+        }
+    })
+}
+```
+
+The rewrite gets the whole body once its last byte has arrived, after
+Chromium has undone its `Content-Encoding`; the page receives nothing of
+the response until then. A body longer than `maximumLength` (16 MB by
+default) is not rewritten and passes through as it arrives. A rewritten
+body may be shorter or longer than the original: Chromium does not hold
+it to the response's `Content-Length`. Both closures run on the IO
+thread, like `decide`.
+
+The status and headers cannot change: CEF filters a response's body as it
+streams, but hands the response's headers to the embedder read-only
+(`get_resource_response_filter`, `on_resource_response`). Rewriting them
+would mean answering the request with the app's own resource handler
+that fetches it again, outside Chromium's network loader, so that CORS,
+the HTTP cache and service workers would see the app's response rather
+than the site's; CefKit does not do that. What a rewrite costs is in the
+[design notes](design-notes.md#rewriting-response-bodies).
 
 Chromium waits for the answer on its IO thread, so the closure runs
 there, isolated to `CefIOActor`, and must be fast. State it keeps on
@@ -3928,6 +3962,66 @@ enable the event's domain first. A consumer that falls behind keeps the
 newest 1,000 events (`CefDevTools.defaultEventBuffering`); pass
 `.unbounded` to keep every one.
 
+### Typed commands
+
+A `CefDevToolsCommand` is a command with typed parameters and a typed
+result, and a `CefDevToolsEvent` an event with typed parameters. CefKit
+declares the commands an agent or an automated browser needs to see and
+drive a page, under `CefDevTools`: `Page.CaptureScreenshot`,
+`Accessibility.GetFullAXTree`, `DOMSnapshot.CaptureSnapshot` and
+`Input.DispatchMouseEvent`, `DispatchKeyEvent` and `InsertText`. Input
+reaches windowed and offscreen pages alike, in CSS pixels from the
+viewport's top left.
+
+```swift
+let devTools = page.devTools
+// What the page shows, as assistive apps see it.
+let tree = try await devTools.send(CefDevTools.Accessibility.GetFullAXTree())
+let buttons = tree.nodes.filter { $0.role == "button" }
+
+// Where things are, with every frame's nodes and their bounds.
+let snapshot = try await devTools.send(CefDevTools.DOMSnapshot.CaptureSnapshot())
+
+// Click, then type.
+for kind in [CefDevTools.Input.DispatchMouseEvent.Kind.pressed, .released] {
+    try await devTools.send(CefDevTools.Input.DispatchMouseEvent(
+        kind, at: CGPoint(x: 160, y: 100), button: .left, clickCount: 1))
+}
+try await devTools.send(CefDevTools.Input.InsertText("hello"))
+
+let screenshot = try await devTools.send(CefDevTools.Page.CaptureScreenshot(format: .jpeg, quality: 70))
+```
+
+Declare any other command or event the same way:
+
+```swift
+struct RequestWillBeSent: CefDevToolsEvent {
+    static let method = "Network.requestWillBeSent"
+    struct Request: Decodable, Sendable { var url: String }
+    var request: Request
+}
+
+try await page.devTools.send("Network.enable")
+for await event in page.devTools.events(RequestWillBeSent.self) {
+    print(event.request.url)
+}
+```
+
+A typed command's parameters are encoded once into the message, and its
+result is decoded straight from the reply's bytes, as `send(_:_:as:)`'s
+now is: there is no `CefJSON` tree in between. A typed event stream
+decodes each event from Chromium's buffer the same way, and an event
+that does not decode is dropped and logged. The saving is small next to
+what Chromium does: decoding a reply holding a 4 MB image took 14.8 ms
+typed against 15.9 ms through `CefJSON` and `Data(base64Encoded:)`, and a
+whole-page PNG of a 1600 × 1000 window at 2× took about 210 ms either way,
+nearly all of it Chromium's (median of 12 and 15 runs, release build, M2,
+macOS 27.2.1 on AC power with other builds running, CEF 158.0.6, 2026-11-28).
+
+`DOMSnapshot` bounds are in device pixels, CSS pixels times
+`window.devicePixelRatio` (2 on a Retina display, and more when the page
+is zoomed); divide by it for the coordinates `Input` takes.
+
 `page.showDevTools()` opens the DevTools window, and
 `showDevTools(inspecting:)` inspects the element at a point in view
 coordinates.
@@ -4552,6 +4646,135 @@ there, not native ones), `MediaKeys` and sessions that are not Chromium's
 objects, events the script dispatches (`isTrusted` false), and an element
 whose own player stays empty. Other origins see none of it.
 
+## Shipping updates with Sparkle
+
+CefSwift has no updater of its own and does not depend on one.
+[Sparkle 2](https://sparkle-project.org) updates a CefSwift app as it does
+any Mac app; what is particular to one is its size (Chromium's framework
+is most of the app), the helper apps and Sparkle's own helpers that must
+all carry the app's signature, and notarization. The SparkleUpdates
+example (`Examples/SparkleUpdates`, a package of its own) is a complete
+one: one window, Check for Updates… in the app menu, and `demo.sh`, which
+builds 1.0 and 1.1, makes the appcast and installs the update from a local
+server.
+
+**Add Sparkle** to the app's target, and give the bundle a feed and the
+public half of an EdDSA key in cefapp.json's `infoPlist`:
+
+```swift
+// Package.swift (doc-samples: skip)
+.package(url: "https://github.com/sparkle-project/Sparkle", from: "2.10.1"),
+// the app's target:
+.product(name: "Sparkle", package: "Sparkle"),
+```
+
+```jsonc
+// cefapp.json
+"infoPlist": {
+  "SUFeedURL": "https://example.com/myapp/appcast.xml",
+  "SUPublicEDKey": "…the key generate_keys prints…",
+  "SUEnableAutomaticChecks": true,
+},
+```
+
+`cef bundle --info-plist <file>` adds a plist's keys on top, which is how
+`demo.sh` gives each build its key and local feed. Start the updater in the
+app's `init` (CefSwift has created the application by then) and put Check
+for Updates… in the app menu:
+
+```swift
+// doc-samples: skip (needs the Sparkle package)
+import Sparkle
+
+let updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+// In the app's commands:
+CommandGroup(after: .appInfo) {
+    Button("Check for Updates…") { updater.updater.checkForUpdates() }
+}
+```
+
+**Keys.** Sparkle's tools come with the package, in
+`.build/artifacts/sparkle/Sparkle/bin` once it is resolved.
+`generate_keys` creates the key pair, keeps the private key in the login
+keychain and prints the public one for `SUPublicEDKey`; `generate_keys -x
+<file>` exports the private key for a release machine, which signs with
+`generate_appcast --ed-key-file <file>`. One key signs every update the app
+will ever accept: keep it out of the repository, and back it up, since an
+app whose key is lost can only be updated by downloading it again. (The
+demo makes a throwaway pair with CryptoKit for each run instead, so it
+never touches the keychain; `generate_appcast` reading the keychain asks
+for permission in a dialog.)
+
+**Bundling and signing.** `cef bundle` copies `Sparkle.framework` into
+`Contents/Frameworks` with the app's other libraries, from where SwiftPM
+unpacked the binary target (`.build/artifacts`). The framework holds four
+programs of its own (`Autoupdate`, `Updater.app`, `Installer.xpc` and
+`Downloader.xpc`), which Sparkle's package signs ad hoc. `cef bundle`
+signs each with the app's identity, the hardened runtime and the secure
+timestamp, inside out and keeping the entitlements it was signed with
+(less `com.apple.application-identifier`, which `Autoupdate` carries from
+Sparkle's own build and which a team signature would need a provisioning
+profile for), then the framework, then the app, as notarization requires
+and as `codesign --deep` would not. The XPC services are used only by
+sandboxed apps: Sparkle starts them only when the Info.plist asks for them
+(`SUEnableInstallerLauncherService`, `SUEnableDownloaderService`), which a
+CefSwift app, never sandboxed, does not. An Xcode target embeds and signs
+Sparkle with Xcode's own Embed & Sign, as for any app.
+
+**Notarizing.** Notarize each release as any other
+([Distribution builds](bundling.md#distribution-builds-developer-id-notarized)).
+`--notarize` staples the ticket and zips the stapled app again, so
+`dist/MyApp.zip` is the update archive: a copy Sparkle installs carries
+its ticket.
+
+```sh
+swift package --allow-writing-to-package-directory --allow-network-connections all \
+    cef bundle --product MyApp --version 1.1 --build 12 \
+    --sign "Developer ID Application: Example Corp (A1B2C3D4E5)" --notarize --keychain-profile notary
+cp dist/MyApp.zip updates/MyApp-1.1.zip
+```
+
+`CFBundleVersion` (`--build`) is what Sparkle compares; raise it with
+every release.
+
+**The appcast and deltas.** Put each release's archive in one folder and
+run `generate_appcast` on it: it writes `appcast.xml`, signs each archive
+with the EdDSA key, and makes delta updates from earlier versions it
+finds there (`--maximum-deltas`, five by default). Upload the archives,
+the deltas and the appcast to the server `SUFeedURL` names, over HTTPS.
+
+**What the demo shows.** `Examples/SparkleUpdates/demo.sh --unattended`,
+with the Command Line Tools and signed ad hoc: 1.0 reads the appcast from
+`127.0.0.1`, downloads the delta, verifies its EdDSA signature, installs
+1.1 in place and relaunches it, about 5 seconds after launch, and the
+installed app's signature verifies. Without `--unattended`, App menu ›
+Check for Updates… offers 1.1 in Sparkle's own window. Two things in it are
+for a local run only. The feed is plain HTTP, which the demo allows with
+`NSAllowsLocalNetworking` in its Info.plist overlay; a real feed is HTTPS.
+And the builds are signed ad hoc, so each has a signature of its own:
+`generate_appcast` warns that the two signing identities differ, and
+Sparkle accepts the update on its EdDSA signature alone. A release signed
+with one Developer ID passes both checks. The app installs without
+notarization here because a copy built on this Mac carries no quarantine;
+on any other Mac, Gatekeeper needs the notarized archive above.
+
+**Sizes.** The SparkleUpdates example (English only) on CEF 158.0.6, signed
+ad hoc, and the Browser example (every locale pack) on the same CEF:
+
+| | SparkleUpdates | Browser |
+|---|---|---|
+| The app (`du`) | 303 MiB: Chromium's framework 288 MiB, Sparkle 2.8 MiB | 358 MiB: Chromium's framework 338 MiB |
+| Its update archive (`ditto` zip) | 144.0 MB | 158.9 MB |
+| A delta from 1.0 to 1.1 (`BinaryDelta`) | 3.5 KB (the version alone) | 26.7 KB (a change to the app's code) |
+
+Chromium's framework is nearly all of every full download, and it changes
+only when CEF does, so a delta between two releases on the same CEF
+carries the app's code alone. A release that moves to a new CEF changes the
+framework's 246 MB binary: `BinaryDelta` from CEF 156.0.31 to 158.0.6 did
+not finish in 42 minutes on an 8 GB M2, so make deltas for such a release
+on a bigger machine, or ship it as a full archive (`generate_appcast
+--maximum-deltas 0`) and let the deltas resume at the next one.
+
 ## Footprint and launch time
 
 Measured on an Apple M3 MacBook with 16 GB of memory, macOS 27.2.1, CEF
@@ -4621,7 +4844,10 @@ with `dlopen` ([bundling](bundling.md#xcode)).
 Every configuration also turns off Chromium's sampling profiler
 (`--disable-stack-profiler`), which builds without Google Chrome's
 branding run in the browser and some helpers for metrics that CEF never
-uploads.
+uploads, and turns on V8's limit-based memory reducer
+(`V8Flag_memory_reducer_limit_based`), which collects a page's heap 8 s
+after it loads instead of half a minute later, as Chrome for Testing
+does. List either feature in `disabledFeatures` to undo it.
 
 ### Process policy
 
@@ -4664,9 +4890,9 @@ in the background keeps its memory until it is discarded.
 measure the Browser example beside Chrome and Helium on an 8 GB M2; there:
 
 - **Discard background tabs.** It is the one setting that changes the
-  figure by more than a few percent: with 10 tabs, 756 MiB becomes
-  359 MiB once `discard()` has freed the 9 background tabs, and with 16
-  tabs, 986 MiB becomes 374 MiB, about 41 MiB a tab. Discard after a
+  figure by more than a few percent: with 10 tabs, 691 MiB becomes
+  356 MiB once `discard()` has freed the 9 background tabs, and with 16
+  tabs, 919 MiB becomes 376 MiB, about 36 MiB a tab. Discard after a
   while hidden and when macOS reports memory pressure, as the Browser
   example's Memory Saver does ([Discarding pages](#discarding-pages));
   background tabs of Chromium's tabbed windows (`CefChromeWindow`) are
@@ -4679,17 +4905,17 @@ measure the Browser example beside Chrome and Helium on an 8 GB M2; there:
   `.minimal` 20 MiB and two processes with 1 tab, 45 MiB with 10
   ([Process policy](#process-policy) lists what each costs). Launch time
   did not change measurably.
-- **Idle CPU** grows with tabs: 0.7 % of one core with 1 tab, 4.6 % with
-  16, most of it each renderer's garbage collection half a minute after
-  its page loaded, against 1.2 % for Chrome with 16. Keep
-  `energyPolicy.idleMessageLoopInterval` at its default: 30 looks a
-  second instead cost the idle browser process about 0.5 % of a core.
+- **Idle CPU** with pages that run no timers: 0.5 % of one core with
+  1 tab, 0.9 % with 16, against 1.2 % for Chrome with 16; most of it is
+  the browser process. Keep `energyPolicy.idleMessageLoopInterval` at
+  its default: 30 looks a second instead cost the idle browser process
+  about 0.5 % of a core.
 
 ## Known limits
 
-- A request filter cannot edit a response or its headers: CEF changes
-  requests before they are sent, and has no way to rewrite response
-  headers in place.
+- A request filter can rewrite a response's body
+  (`.rewriteResponse(_:)`) but not its status or headers: CEF hands an
+  embedder the response's headers read-only.
 - The app's own requests through `CefProfile.data(for:)`, `bytes(for:)` and
   `download(for:to:)` do not reach a profile's request filter.
 - A page in a window Chromium opens by itself gets its profile's scripts

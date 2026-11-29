@@ -865,30 +865,87 @@ the window; the GPU process's swap chain is the same 56.5 MiB as
 Chrome's; CefKit's own main-thread work outside Chromium's loop
 (window layout, observers) is a few milliseconds a minute.
 
-**Still behind Chrome.**
+**Still behind Chrome** after these four: renderers' idle CPU with many
+tabs (3.9 of the 4.6 %), the GPU process with 1 tab (111 against
+60 MiB) and launch (627 against 560 ms). The next section takes each.
 
-- *Renderers' idle CPU with many tabs.* About 29 s after its page
-  loads, each renderer runs a V8 memory-reducer GC (`MemoryReducer`,
-  incremental marking), 35 to 80 ms; Chrome's renderers do the same for
-  a visible tab (both show it with 1 tab), but in this benchmark Chrome
-  for Testing's background tabs showed none in the same window, and the
-  Browser example's 16 tabs, which load within 6 s, all fall in the
-  30 s it measures: 3.9 % of the 4.6 %. Showing each tab once, as the
-  script does for Chrome, moves the burst but does not remove it. Why
-  Chrome's hidden renderers skip it is not known yet. Over the two
-  minutes after, the Browser example idles at 0.7 to 1.5 % against
-  Chrome's 0.2 %.
-- *GPU process*: 111 MiB with 1 tab against Chrome's 60, of which
-  25 MiB is the display compositor's own resource pool
-  (`cc/resource_memory`), which Chrome's dump does not show; and 4
-  hidden tabs' tiles at 16 tabs against Chrome's 1.
-- *Launch*: unchanged within the noise. Relaunch to first paint, ten
-  launches of each build taken in turn: 627 ms (589–661) after, 616 ms
-  (468–661) before, against Chrome's 560 ms. The before build reached a
-  faster mode (below 540 ms) in 4 of its 10 launches and the after build
-  in none, which ten launches cannot tell from chance. Nothing in the
-  changes runs before the first page paints except the switches: the
-  message loop keeps its 30 looks a second for the first 10 s.
+### Renderers, the GPU process, launch and timers
+
+Measured later the same day, same Mac and method; raw JSON in
+[`Scripts/bench/results/2026-11-29-m2-8gb-round2.json`](../Scripts/bench/results/2026-11-29-m2-8gb-round2.json).
+
+| | Before | After | Chrome for Testing |
+|---|---|---|---|
+| Idle CPU, 1 tab | 0.7 % | 0.5 % | 0.4 % |
+| Idle CPU, 10 tabs | 3.2 % | 0.6 % | 0.9 % |
+| Idle CPU, 16 tabs | 4.6 % (4.1–4.8) | 0.9 % (0.8–0.9) | 1.2 % |
+| … of it renderers | 3.85 % | 0.10 % | |
+| 10 tabs | 756 MiB | 691 MiB (686–714) | 864 MiB |
+| 16 tabs | 986 MiB | 919 MiB (918–937) | 992 MiB |
+| 16 tabs, background tabs discarded | 374 MiB | 376 MiB (372–376) | 862 MiB |
+| Relaunch to first paint | 625 ms | 617 ms (515–641) | 560 ms |
+
+- **Renderers ran V8's memory reducer half a minute into idle.** A
+  trace of each renderer (`disabled-by-default-v8.gc`, tasks' posting
+  locations) showed the same sequence in both browsers: hidden, then
+  backgrounded, `Heap::ActivateMemoryReducerIfNeeded`, then a
+  memory-reducing mark-compact. Chrome for Testing ran it 8 s after
+  load, the Browser example 30 s after: Chrome for Testing's renderers
+  used `LimitBasedMemoryReducer` (its timer task posted with an 8 s
+  delay), the Browser example's the classic `MemoryReducer` (30 s, V8's
+  `gc_memory_reducer_start_delay_ms`). The flag
+  (`--memory-reducer-limit-based`, off in V8) comes from Chrome for
+  Testing's field-trial configuration as the feature
+  `V8Flag_memory_reducer_limit_based`. Not the cause: the off-screen
+  window a new tab of a `CefChromeWindow` starts in (tabs Chromium makes
+  itself through `Target.createTarget` did the same), the order in
+  which tabs load (Chrome for Testing, given the same tabs the same way,
+  still collected at 8 s), renderer priority (`ps`: background in both),
+  and the isolate-priority features `IsolatesPriorityUseProcessPriority`
+  and `IsolatesPriorityBestEffortWhenHidden`. Every configuration now
+  turns the feature on: renderers' CPU in the measured 30 s went from
+  3.85 to 0.10 %, and as the heaps are collected while the pages are
+  fresh, renderers hold 539 instead of 600 MiB with 16 tabs.
+- **The GPU process with 1 tab** holds the same shared images as Chrome
+  for Testing's (86 MiB: the window's swap chain, 56.5 MiB; the tab's
+  tiles; Chromium's own UI). `footprint` counts the swap chain against
+  Chrome for Testing's GPU process only in part, because Chrome presents
+  through the remote Core Animation API and CefKit turns it off
+  (`RemoteCoreAnimationAPI`, see
+  [Presenting pages](architecture.md#presenting-pages)). Turned on again
+  with CEF 158, SelfTest's `visibility` checks still fail on every
+  windowed path (8 of 26: the windows show their background), so the
+  difference stays; it is in where the memory is counted, not in how
+  much there is.
+- **Launch.** Marks from `main` to the first page's load in the Browser
+  example (median of 4 relaunches, ms after `open`): `main` 217, the
+  application object 274, `cef_initialize` done 343, SwiftUI's launch
+  done 436, the window asked of Chromium 449, its browser created 493,
+  the page's load started 599, first paint 633. The service hosts that
+  start meanwhile (bookmarks at 515, tab-strip internals at 598,
+  extensions at 783) were held until the first page had loaded in an
+  experiment: first paint did not move (626 and 628 ms against 626 and
+  659), so they stay as they are. What remains is before `main` and in
+  SwiftUI's own launch, which the Browser example waits for before it
+  opens a window.
+- **Timers** (`bench.py --timers`: every page keeps a 50 ms interval
+  that changes its title, a 1 s timeout chain and an animation-frame
+  loop), 16 tabs, median of three: 43.0 % (42.3–44.9) of a core in the
+  Browser example, 36.6 % in Chrome for Testing. Renderers took 2.2 %
+  against Chrome's 10.1 %, and the GPU process 5.3 % against 10.9 %; the
+  browser process took 35.4 % against 15.4 %. Every title change
+  (20 a second in the visible tab, one a second in each hidden one)
+  makes Chromium update its tab strip under the app's views and SwiftUI
+  lay out the tab rail's hosting view again. The address field also
+  redrew, with every feature's toolbar items in it, on each title change
+  of the visible page; it now reads a page's title only for an internal
+  page, which took the browser process from 38.6 to 35.4 %
+  (45.6 to 43.0 % in all). The rest is SwiftUI's layout of the
+  window's top bar (`NSHostingView` transactions, about a third of the
+  main thread) and Chromium's own work, about another third.
+  `IntensiveWakeUpThrottling`, Chromium's one-wake-up-a-minute limit,
+  applies only to pages hidden for 5 minutes, so this measurement does
+  not show it; neither browser changes Chromium's default for it.
 
 ## Locale packs, SwiftShader and component updates
 
@@ -1467,3 +1524,42 @@ FairPlay](guide.md#webkit-and-fairplay)).
 Not measured: `CARemoteLayerClient` from the App Sandbox service; the cost
 of hosting a remote `AVPlayerLayer` against native playback; whether
 FairPlay's output protection holds for a hosted layer.
+
+## Rewriting response bodies
+
+`.rewriteResponse(_:)` installs a `cef_response_filter_t` only for a
+response whose rewriter's `prepare` returns a rewrite; a rewriter that
+returns `nil` installs none. `-benchmark rewrite` fetches a 64 MB
+response and 200 small pages from the local server in a windowed page,
+with no filter, a filter that allows, a rewriter that declines, one that
+passes the body through (past `maximumLength`) and one that rewrites the
+whole body (returning it unchanged), three runs each in alternation, on
+an M2 on AC power with other builds running (2026-11-28, CEF 158.0.6).
+The app process's peak footprint above where it started, and the 64 MB
+fetch as the page timed it:
+
+| Filter | 64 MB fetch | Peak footprint | App CPU |
+|---|---|---|---|
+| None | 69–130 ms | +0–5 MB | 387–564 ms |
+| `.allow` | 48–78 ms | +1–3 MB | 304–558 ms |
+| Rewriter declines (`nil`) | 66–70 ms | +1–3 MB | 416–550 ms |
+| Body passes through the filter | 146–181 ms | +57–64 MB | 732–764 ms |
+| Whole body rewritten | 240–253 ms | +90–135 MB | 788–815 ms |
+
+Declining costs nothing measurable. A filter that only copies the body
+through, holding at most 1 MB of its own, still adds about the body's
+size to the browser process's peak footprint and doubles the fetch's
+time: what CEF buffers around a response filter, not the rewriter. A
+whole-body rewrite adds the body once more, as it must. So a rewriter
+looks at `Content-Type` and `expectedContentLength` and declines media,
+downloads and anything large, as the guide's example does; the 200 small
+pages showed no difference beyond the run-to-run noise (148–750 ms).
+
+Response headers are not rewritten. CEF hands them to
+`get_resource_response_filter` and `on_resource_response` read-only. The
+one route around that, a `cef_resource_handler_t` that fetches the
+request itself with `cef_urlrequest_t` and answers with edited headers,
+takes the response out of Chromium's network loader: CORS, the HTTP
+cache, service workers and the cookie access filter would act on the
+app's answer rather than the site's, and every byte would cross the IO
+thread twice. It was not built.
