@@ -201,15 +201,21 @@ extension CefTabs {
         CefRuntime.shared.whenQuitStarts { [weak self] in self?.quitStarts() }
     }
 
-    /// The windows now, and a save whenever they change: tabs, their
-    /// order, pinning and addresses.
+    /// A save whenever the windows change: tabs, their order, pinning and
+    /// addresses. Titles are saved with them, but a title change alone
+    /// saves nothing: a page that changes its title every second would
+    /// otherwise rewrite the file every second.
     func followSessionChanges() {
-        let windows = withObservationTracking {
-            snapshot()
+        withObservationTracking {
+            for window in windows {
+                for tab in window.tabs {
+                    _ = tab.url
+                    _ = tab.isPinned
+                }
+            }
         } onChange: { [weak self] in
             Task { @MainActor in self?.scheduleSave() }
         }
-        _ = windows
     }
 
     private func snapshot() -> [[PreviousSession.Tab]] {
