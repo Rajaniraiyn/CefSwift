@@ -150,30 +150,64 @@ public enum CefFileDialogPresenter {
         return panel.url.map { [$0] }
     }
 
-    /// The configured panel for `dialog`.
-    public static func makePanel(for dialog: CefFileDialog) -> NSSavePanel {
-        let panel: NSSavePanel
+    /// What the panel for a dialog is set to, worked out without making
+    /// one: tests check this, as an `NSOpenPanel` made outside an app can
+    /// block on the panel service and come back null.
+    struct PanelConfiguration: Equatable {
+        var isOpenPanel: Bool
+        var canChooseFiles = false
+        var canChooseDirectories = false
+        var allowsMultipleSelection = false
+        var directoryURL: URL?
+        var nameFieldStringValue: String?
+        var title: String?
+        var allowedContentTypes: [UTType]?
+    }
+
+    static func configuration(for dialog: CefFileDialog) -> PanelConfiguration {
+        var configuration: PanelConfiguration
         if dialog.mode == .save {
-            panel = NSSavePanel()
+            configuration = PanelConfiguration(isOpenPanel: false)
             if let url = dialog.defaultURL {
                 if url.hasDirectoryPath {
-                    panel.directoryURL = url
+                    configuration.directoryURL = url
                 } else {
-                    panel.directoryURL = url.deletingLastPathComponent()
-                    panel.nameFieldStringValue = url.lastPathComponent
+                    configuration.directoryURL = url.deletingLastPathComponent()
+                    configuration.nameFieldStringValue = url.lastPathComponent
                 }
             }
         } else {
-            let open = NSOpenPanel()
-            open.canChooseFiles = dialog.mode != .openFolder
-            open.canChooseDirectories = dialog.mode == .openFolder
-            open.allowsMultipleSelection = dialog.mode == .openMultiple
-            open.directoryURL = dialog.defaultURL
-            panel = open
+            configuration = PanelConfiguration(
+                isOpenPanel: true,
+                canChooseFiles: dialog.mode != .openFolder,
+                canChooseDirectories: dialog.mode == .openFolder,
+                allowsMultipleSelection: dialog.mode == .openMultiple,
+                directoryURL: dialog.defaultURL)
         }
-        if !dialog.title.isEmpty { panel.title = dialog.title; panel.message = dialog.title }
+        if !dialog.title.isEmpty { configuration.title = dialog.title }
         let types = dialog.contentTypes
-        if !types.isEmpty, dialog.mode != .openFolder { panel.allowedContentTypes = types }
+        if !types.isEmpty, dialog.mode != .openFolder { configuration.allowedContentTypes = types }
+        return configuration
+    }
+
+    /// The configured panel for `dialog`.
+    public static func makePanel(for dialog: CefFileDialog) -> NSSavePanel {
+        let configuration = configuration(for: dialog)
+        let panel: NSSavePanel
+        if configuration.isOpenPanel {
+            let open = NSOpenPanel()
+            open.canChooseFiles = configuration.canChooseFiles
+            open.canChooseDirectories = configuration.canChooseDirectories
+            open.allowsMultipleSelection = configuration.allowsMultipleSelection
+            open.directoryURL = configuration.directoryURL
+            panel = open
+        } else {
+            panel = NSSavePanel()
+            if let url = configuration.directoryURL { panel.directoryURL = url }
+            if let name = configuration.nameFieldStringValue { panel.nameFieldStringValue = name }
+        }
+        if let title = configuration.title { panel.title = title; panel.message = title }
+        if let types = configuration.allowedContentTypes { panel.allowedContentTypes = types }
         return panel
     }
 }

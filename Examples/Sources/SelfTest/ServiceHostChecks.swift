@@ -23,11 +23,16 @@ extension SelfTest {
         }
         if !saved { print("     Chromium did not save the Bookmarks file") }
 
+        // One renderer each, which takes a moment to exit once its host
+        // closes; other pages' renderers stay.
+        let remaining = rendererCount() - profile.runningServiceHosts.count
         profile.stopServiceHosts()
         _ = await waitUntil { profile.runningServiceHosts.isEmpty }
-        // Closed renderers take a moment to exit.
-        _ = await waitUntil(timeout: .seconds(5)) { rendererCount() == 0 }
-        let before = rendererCount()
+        _ = await waitUntil(timeout: .seconds(5)) { rendererCount() <= max(remaining, 0) }
+        // Other pages' renderers may still be exiting: the hosts' are the
+        // ones not running now.
+        let before = Set(rendererProcesses())
+        func hostRenderers() -> Int { Set(rendererProcesses()).subtracting(before).count }
 
         var hostsAfterReading: [String] = []
         await expect("service hosts: bookmark reads need no host while it is closed") {
@@ -86,14 +91,14 @@ extension SelfTest {
         check("service hosts: one per WebUI host", running == ["bookmarks", "history", "most-visited", "omnibox"],
               detail: "\(running)")
         check("service hosts: one renderer each", await waitUntil(timeout: .seconds(5)) {
-            rendererCount() == before + running.count
-        }, detail: "\(rendererCount()) renderers, \(before) before")
+            hostRenderers() == running.count
+        }, detail: "\(hostRenderers()) new renderers")
 
         check("service hosts: close when idle", await waitUntil(timeout: .seconds(10)) {
             profile.runningServiceHosts.isEmpty
         }, detail: "\(profile.runningServiceHosts)")
-        check("service hosts: their renderers exit", await waitUntil(timeout: .seconds(10)) { rendererCount() == before },
-              detail: "\(rendererCount()) renderers, \(before) before")
+        check("service hosts: their renderers exit", await waitUntil(timeout: .seconds(10)) { hostRenderers() == 0 },
+              detail: "\(hostRenderers()) left")
         await expect("service hosts: start again on the next call") {
             try await !profile.autocomplete.suggestions(for: "selftest").isEmpty
                 && profile.runningServiceHosts == ["omnibox"]

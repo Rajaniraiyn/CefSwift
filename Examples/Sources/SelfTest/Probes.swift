@@ -101,18 +101,33 @@ extension SelfTest {
             check("\(label): probe starts", false, detail: "\(error)")
             return []
         }
-        // Read while it runs, so a full pipe does not stall it.
-        let reader = Task.detached { output.fileHandleForReading.readDataToEndOfFile() }
+        // Read while it runs, so a full pipe does not stall it, and report
+        // each result line as it comes: a group's timings then show when
+        // each check ran, not when the probe quit.
+        let reader = Task.detached { () -> [String] in
+            var lines: [String] = []
+            do {
+                for try await line in output.fileHandleForReading.bytes.lines {
+                    lines.append(line)
+                    await MainActor.run { report(line, label) }
+                }
+            } catch {}
+            return lines
+        }
         let finished = await waitUntil(timeout: timeout) { !child.isRunning }
         if !finished { child.terminate() }
-        let lines = String(decoding: await reader.value, as: UTF8.self).split(separator: "\n").map(String.init)
-        for line in lines where ["NOTE ", "PASS ", "FAIL ", "SKIP "].contains(where: line.hasPrefix) {
-            if line.hasPrefix("FAIL ") { failures += 1 }
-            print(labelled(line, label))
-        }
+        let lines = await reader.value
         check("\(label): probe finishes", finished && child.terminationStatus == 0,
               detail: finished ? "status \(child.terminationStatus)" : "still running")
         return lines
+    }
+
+    /// Prints a probe's result line with `label` in front, and counts its
+    /// failure.
+    private static func report(_ line: String, _ label: String) {
+        guard ["NOTE ", "PASS ", "FAIL ", "SKIP "].contains(where: line.hasPrefix) else { return }
+        if line.hasPrefix("FAIL ") { failures += 1 }
+        print(labelled(line, label))
     }
 
     /// `PASS name` as `PASS label: name`; `SKIP [category] name` as

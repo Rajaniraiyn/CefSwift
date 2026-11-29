@@ -95,7 +95,8 @@ extension SelfTest {
             }
             check("\(name): active exactly when the page has focus", consistent, detail: detail)
         }
-        await hosted.close()
+        let closedPromptly = await hosted.close(within: .seconds(2))
+        check("\(name): a browser closes within 2 s of close(force:)", closedPromptly, detail: "\(page.state)")
         check("\(name): a closed browser is hidden", page.lifecycle == .hidden, detail: "\(page.lifecycle)")
     }
 
@@ -131,12 +132,17 @@ extension SelfTest {
         await first.close()
     }
 
-    /// Animation frames a second in an offscreen page.
+    /// Animation frames a second in an offscreen page, counted over half
+    /// a second.
     static func animationFrameRate(_ page: CefPage) async -> Int {
         (try? await page.evaluateJavaScript("""
             new Promise(resolve => {
               let frames = 0; const start = performance.now();
-              const tick = () => { frames++; performance.now() - start < 1000 ? requestAnimationFrame(tick) : resolve(frames); };
+              const tick = () => {
+                frames++;
+                const elapsed = performance.now() - start;
+                elapsed < 500 ? requestAnimationFrame(tick) : resolve(Math.round(frames * 1000 / elapsed));
+              };
               requestAnimationFrame(tick);
             })
             """).intValue) ?? 0

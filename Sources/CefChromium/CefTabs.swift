@@ -1039,7 +1039,12 @@ public final class CefTabs {
               const listen = () => {
                 if (listening) return;
                 listening = true;
-                t.onUpdated.addListener(changed);
+                // Only the changes read here: Chromium then does not send
+                // this page every title and loading change of every tab.
+                try {
+                  t.onUpdated.addListener(changed, {properties: ['attention', 'audible', 'autoDiscardable', 'discarded',
+                    'frozen', 'groupId', 'hidden', 'mutedInfo', 'pinned', 'url']});
+                } catch (e) { t.onUpdated.addListener(changed); }
                 for (const e of [t.onCreated, t.onMoved, t.onActivated, t.onHighlighted, t.onDetached, t.onAttached,
                                  t.onRemoved, t.onReplaced, w.onCreated, w.onRemoved]) e.addListener(bump);
               };
