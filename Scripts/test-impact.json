@@ -93,6 +93,7 @@
     "serviceLifetime": [],
     "serviceHosts": [],
     "settingsServices": [],
+    "chromiumSettings": [],
     "serviceCalls": [],
     "nativeUI": [],
     "surfaces": [],

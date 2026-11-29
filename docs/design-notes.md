@@ -157,6 +157,34 @@ Measured and left alone:
   consistent only between Chromium's transactions, which nothing outside
   Chromium can tell, so a read-only snapshot is not sound either.
 
+### Settings services, measured
+
+The settings services added on 2026-11-29 (`captureDevices`,
+`protocolHandlers`, `autofill`, `chromiumSettings`, `CefTabLifecycle`), on
+warm hosts: p50 / p95 of 20 calls, three runs of
+`SELFTEST_TIMINGS=1 SELFTEST_ONLY=chromiumSettings` (CEF 158.0.6, M2,
+macOS 27.2.1, AC power, other builds running). The settings host's first
+call, which starts it, is in
+[the guide's table](guide.md#zoom-levels-search-engines-browsing-data-and-passwords).
+
+| Call | p50 | p95 |
+|---|---|---|
+| `captureDevices.list(.camera)` (two cameras) | 0.45–0.88 ms | 0.60–0.99 ms |
+| `captureDevices.list(.microphone)` | 0.38–0.82 ms | 0.41–0.91 ms |
+| `protocolHandlers.list()` | 0.51–1.13 ms | 0.66–1.30 ms |
+| `autofill.addresses()` | 0.32–0.69 ms | 0.40–0.82 ms |
+| `autofill.paymentCards()` | 0.34–0.69 ms | 0.43–0.83 ms |
+| `chromiumSettings.fonts()` (196 families) | 46.8–47.4 ms | 48.4–52.9 ms |
+| `chromiumSettings.languages()` (183) | 5.3 ms | 5.9–6.0 ms |
+| `CefTabLifecycle.tabs()` (`chrome://discards`' host) | 0.93–1.43 ms | 2.35–2.81 ms |
+
+`fonts()` is Chromium enumerating the installed fonts on every call
+(`fetchFontsData`); nothing in the host caches them, and a browser's font
+menu asks once. The first `captureDevices.list(_:)` of a host answers
+after Chromium has enumerated the devices: the handler first reports
+empty lists, then the devices, and the call waits up to a second for the
+second report when the first is empty.
+
 ## Portable input events, measured
 
 CEF's API version 15800 sends input to web content directly

@@ -3437,6 +3437,8 @@ For a browser's own settings screens, CefChromium also reaches what
 Chromium's settings pages change:
 
 ```swift
+import CefChromium
+
 let profile = CefProfile.default
 
 // Sites with a zoom level of their own (chrome://settings/content/zoomLevels)
@@ -3453,6 +3455,26 @@ try await profile.browsingData.clear([.cookiesAndSiteData, .cache], in: .lastHou
 // The password manager (chrome://password-manager)
 let saved = try await profile.passwords.list()
 try await profile.passwords.add(url: URL(string: "https://example.com")!, username: "me", password: "…")
+
+// Cameras and microphones, for a device picker (chrome://settings/content/camera)
+let cameras = try await profile.captureDevices.list(.camera)
+if let camera = cameras.devices.first { try await profile.captureDevices.setPreferred(camera, for: .camera) }
+
+// Sites that handle a scheme (chrome://settings/handlers)
+for handler in try await profile.protocolHandlers.list().handlers { print(handler.scheme, handler.host) }
+
+// Autofill: addresses read and written, payment cards read without their numbers
+try await profile.autofill.save(CefAutofill.Address(fields: [.fullName: "Ada Lovelace", .email: "ada@example.com"]))
+let addresses = try await profile.autofill.addresses()
+let cards = try await profile.autofill.paymentCards()   // "Visa ••••1111"
+
+// Fonts and languages Chromium offers; the choices are preferences
+let fonts = try await profile.chromiumSettings.fonts()
+let languages = try await profile.chromiumSettings.languages()
+try profile.preferences.set("Helvetica", for: .sansSerifFontFamily)
+
+// Every Chromium tab's lifecycle (chrome://discards)
+for tab in try await CefTabLifecycle.tabs() { print(tab.title, tab.state, tab.discardCount) }
 ```
 
 | API | Chromium's service | Host |
@@ -3461,6 +3483,11 @@ try await profile.passwords.add(url: URL(string: "https://example.com")!, userna
 | `searchEngines` | Its search-engines handler (`getCategorizedTemplateUrls`), read only | `chrome://settings` |
 | `browsingData` | Its clear-browsing-data handler (`clearBrowsingData`), Chromium's `BrowsingDataRemover` | `chrome://settings` |
 | `passwords` | `chrome.passwordsPrivate` | `chrome://password-manager` |
+| `captureDevices` | Its media-devices handler (`initializeCaptureDevices`, `setPreferredCaptureDevice`) | `chrome://settings` |
+| `protocolHandlers` | Its protocol-handlers handler (`observeProtocolHandlers`, `setDefault`, `removeHandler`, `setHandlersEnabled`) | `chrome://settings` |
+| `autofill` | `chrome.autofillPrivate` | `chrome://settings` |
+| `chromiumSettings` | Its font handler (`fetchFontsData`) and `chrome.languageSettingsPrivate` | `chrome://settings` |
+| `CefTabLifecycle` | `discards.mojom.DetailsProvider` | `chrome://discards` |
 
 These are WebUI message handlers rather than Mojo interfaces: the service
 host defines `cr.webUIResponse` and `cr.webUIListenerCallback`, which the
@@ -3479,7 +3506,7 @@ Some calls work only from a page in a window that shows, and are left out:
 | A password itself (`requestPlaintextPassword`) | Asks the user to authenticate with macOS, and never answered in 120 s |
 | Clearing one site group (`clearSiteGroupDataAndCookies`) | Ended the browser process given an origin instead of Chromium's grouping key |
 | Site permissions through the site-settings handler | Ended the browser process for an unknown type name; `profile.siteSettings` covers them through CEF |
-| Camera and microphone lists (`initializeCaptureDevices`) | Answered with empty lists in an app without camera and microphone access |
+| Payment cards' numbers, and saving or removing a card | Left out by design: `paymentCards()` copies only the label, name, network and expiry out of the host |
 
 All of them work from `chrome://settings` or `chrome://password-manager`
 shown in a Chrome-style window, where the user makes the choice.
@@ -3489,8 +3516,15 @@ in its original profile; the methods throw. A zoom level is saved by
 zooming a page on the site (`CefPage.zoomLevel`); the handler can only
 list and remove them. Removing one returns the site's open pages to the
 default zoom, and CefKit reads their `zoomLevel` back. `changes` on
-`zoomLevels`, `searchEngines` and `passwords` reports changes while their
-host runs. Alloy-style pages (`CefWebView`) do not use the password
+`zoomLevels`, `searchEngines`, `passwords`, `captureDevices`,
+`protocolHandlers` and `autofill` reports changes while their host runs.
+Chromium saves no address while `fillsAddresses` is off. The preferred
+camera and microphone are the ones Chromium picks when a page asks for
+none by `deviceId`; listing them asks macOS for nothing.
+`CefTabLifecycle` lists Chrome-style pages and `CefChromeWindow` tabs, of
+every profile; Alloy-style pages have no Chromium tab. Warm-call
+latencies are in
+[Settings services, measured](design-notes.md#settings-services-measured). Alloy-style pages (`CefWebView`) do not use the password
 manager; Chrome-style pages fill and save with it.
 
 Measured with an AppKit probe on CEF 158.0.6 (M2, macOS 27.2.1, AC power,

@@ -28,7 +28,7 @@ package struct CefServiceHost: Hashable, Sendable {
     }
 
     /// `discards.mojom.DetailsProvider`, Chromium's tab lifecycle units.
-    static let discards = CefServiceHost(
+    package static let discards = CefServiceHost(
         name: "discards", document: "chrome://discards/strings.m.js", isAvailableInIncognito: true)
 }
 

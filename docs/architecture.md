@@ -1441,9 +1441,9 @@ Chromium locks a WebUI renderer to its host, and neither
 | `chrome://history` | `history.mojom.PageHandler`, `chrome://favicon2` | `CefHistory.search`, `remove` |
 | `chrome://new-tab-page-third-party` | `most_visited.mojom.MostVisitedPageHandlerFactory` | `CefHistory.topSites` |
 | `chrome://omnibox-internals` | `mojom.OmniboxInternalsPageHandler` | `CefAutocomplete` |
-| `chrome://discards` | `discards.mojom.DetailsProvider`, `discards.mojom.GraphDump` | Discarding: Chrome-style tabs, and audio and form input of Alloy-style pages |
+| `chrome://discards` | `discards.mojom.DetailsProvider`, `discards.mojom.GraphDump` | Discarding: Chrome-style tabs, and audio and form input of Alloy-style pages; CefChromium's `CefTabLifecycle` |
 | `chrome://extensions` | `chrome.developerPrivate`, `chrome.management` | `CefExtensions` (not in incognito: Chromium ends the process when an incognito profile opens it) |
-| `chrome://settings` | The WebUI message handlers for site settings (zoom levels), search engines and clearing browsing data, through `chrome.send` and the `cr.webUIResponse` and `cr.webUIListenerCallback` the module defines | `CefZoomLevels`, `CefSearchEngines`, `CefBrowsingData` (not in incognito) |
+| `chrome://settings` | The WebUI message handlers for site settings (zoom levels), search engines, clearing browsing data, media devices, protocol handlers and fonts, through `chrome.send` and the `cr.webUIResponse` and `cr.webUIListenerCallback` the module defines; `chrome.autofillPrivate` and `chrome.languageSettingsPrivate` | `CefZoomLevels`, `CefSearchEngines`, `CefBrowsingData`, `CefCaptureDevices`, `CefProtocolHandlers`, `CefAutofill`, `CefChromiumSettings` (not in incognito) |
 | `chrome://password-manager` | `chrome.passwordsPrivate` | `CefPasswords` (not in incognito) |
 
 `chrome://new-tab-page` binds most-visited and the search box's
