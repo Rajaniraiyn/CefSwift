@@ -13,7 +13,7 @@ let package = Package(
     name: "MyApp",
     platforms: [.macOS(.v14)],
     dependencies: [
-        .package(url: "https://github.com/Rajaniraiyn/CefSwift", .upToNextMinor(from: "0.2.0")),
+        .package(url: "https://github.com/Rajaniraiyn/CefSwift", .upToNextMinor(from: "0.3.0")),
     ],
     targets: [
         .executableTarget(
