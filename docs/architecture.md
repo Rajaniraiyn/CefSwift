@@ -774,7 +774,7 @@ that need them in the app's process (sampling, snapshots of what is on
 screen, compositing it into an image) need offscreen rendering, and
 nothing in the process can check what the window server drew over it.
 
-Three things were wrong and are fixed (more in
+Four things were wrong and are fixed (more in
 [Presenting pages](#presenting-pages), below):
 
 - **Per-refresh screen changes under a transform.** AppKit's
@@ -790,6 +790,14 @@ Three things were wrong and are fixed (more in
   its host, as happens when SwiftUI removes a `CefWebView`, with or
   without a transition. `CefPage` now keeps the view while no host
   shows it, and lets it go when the page closes.
+- **A closed windowed page closed only at the next event.** Chromium
+  finishes closing a page (`on_before_close`) when its view is
+  deallocated, and hiding a view, which the lifecycle coordinator did to
+  a closing page, autoreleases it into the pool AppKit's event loop
+  drains when the next event arrives. With no event, as in an unattended
+  run, the page stayed live until one came (15 s in SelfTest). A closing
+  page's view is no longer touched, and CefKit posts an empty event once
+  it is out, so the pool drains at once.
 
 `CefOffscreenPageView` also tells Chromium of a size once per pass of
 the main run loop rather than on each of SwiftUI's frame changes, halving

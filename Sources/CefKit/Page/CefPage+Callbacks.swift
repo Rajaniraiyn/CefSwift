@@ -9,6 +9,8 @@ import CefBase
 extension CefPage {
     func mainFrameDidStartLoading(_ url: URL?) {
         guard !isBootstrapping else { return }
+        // What the document being left reported goes first.
+        applyPendingDisplayUpdates()
         cancelDecisions { $0 == .page }
         // The page being left is not the one an unresponsive question,
         // or the reload it asked for, was about.
@@ -37,12 +39,14 @@ extension CefPage {
         if !wasDiscarded {
             faviconURL = nil
             favicon = nil
+            pendingDisplay.favicon = nil
         }
     }
 
+    /// Applied with the next display update (``CefDisplayUpdates``).
     func applyTitle(_ title: String) {
         guard !isBootstrapping else { return }
-        self.title = title
+        takeTitle(title)
     }
 
     func applyURL(_ urlString: String) {
@@ -52,6 +56,8 @@ extension CefPage {
 
     func applyLoadingState(isLoading: Bool, canGoBack: Bool, canGoForward: Bool) {
         guard !isBootstrapping else { return }
+        // A load seen to finish shows the title it ended with.
+        applyPendingDisplayUpdates()
         self.isLoading = isLoading
         self.canGoBack = canGoBack
         self.canGoForward = canGoForward
@@ -76,13 +82,14 @@ extension CefPage {
         // The previous icon stays until the new one arrives, so the tab
         // does not flash empty when a page swaps its icon.
         guard let url else {
+            pendingDisplay.favicon = nil
             favicon = nil
             return
         }
         let callback = ImageDownload { [weak self] image in
             // A newer icon, or a new page, may have replaced this one.
             guard let self, self.faviconURL == url else { return }
-            self.favicon = image
+            self.takeFavicon(image)
         }.makeCallback()
         let started: Void? = withHost { host in
             CefStringUtil.withCefString(url.absoluteString) {
@@ -366,6 +373,7 @@ extension CefPage {
         guard state != .closed else { return }
         hideTooltip()
         releaseParkedNativeView()
+        applyPendingDisplayUpdates()
         if discardPhase == .closing {
             pageDidCloseForDiscard()
             return
