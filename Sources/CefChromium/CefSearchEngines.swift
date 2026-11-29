@@ -62,12 +62,12 @@ public struct CefSearchEngines {
     /// The search engines and site searches, the default first. Chromium's
     /// own shortcuts (`@bookmarks`, `@history`, `@tabs`) are left out.
     public func engines() async throws -> [Engine] {
-        try await call("""
+        try await profile.settingsCall(ChromiumSettingsServices.settings, """
             s => s.send('getCategorizedTemplateUrls').then(r => [
               ...(r.activeSiteShortcuts ?? []).map(e => ({ ...e, active: true })),
               ...(r.inactiveSiteShortcuts ?? []).map(e => ({ ...e, active: false })),
             ])
-            """, [:], as: [Record].self, isIdempotent: true)
+            """, as: [Record].self, isIdempotent: true, feature: "search engines are")
             .map(\.engine).sorted { $0.isDefault && !$1.isDefault }
     }
 
@@ -81,11 +81,7 @@ public struct CefSearchEngines {
     /// one value per change, the newest kept, while the settings host runs
     /// (a call starts it).
     public var changes: AsyncStream<Void> {
-        let events = profile.serviceHosts.events(ChromiumSettingsServices.settings, "search-engines-changed", bufferingPolicy: .bufferingNewest(1))
-        return AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
-            let task = Task { for await _ in events { continuation.yield() }; continuation.finish() }
-            continuation.onTermination = { _ in task.cancel() }
-        }
+        profile.settingsChanges(ChromiumSettingsServices.settings, "search-engines-changed")
     }
 
     private struct Record: Decodable {
@@ -103,16 +99,6 @@ public struct CefSearchEngines {
             Engine(id: id, name: name, keyword: keyword, urlTemplate: url, iconURL: iconURL.flatMap(URL.init(string:)),
                    isDefault: `default`, canBeDefault: canBeDefault, isPrepopulated: isPrepopulated, isActive: active)
         }
-    }
-
-    private func call<Result: Decodable & Sendable>(
-        _ function: String, _ arguments: CefJSON, as type: Result.Type, isIdempotent: Bool
-    ) async throws -> Result {
-        guard !profile.isIncognito else {
-            throw CefError.operationFailed("search engines are not available in an incognito profile")
-        }
-        return try await profile.serviceHosts.call(
-            ChromiumSettingsServices.settings, function, arguments, as: type, isIdempotent: isIdempotent)
     }
 }
 
