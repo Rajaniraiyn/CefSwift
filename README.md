@@ -325,6 +325,11 @@ These come from CEF 158 and official CEF builds. The guide's
   Netflix-class streaming services play through WebKit tabs (a `WKWebView`,
   which has FairPlay), as the Browser example's `WebKitTabs` feature does
   ([Playing streaming services](docs/guide.md#playing-streaming-services)).
+- FairPlay plays in Chromium pages only as audio, only for the origins an
+  app lists with the experimental CefProtectedMedia, and only for players
+  that hand the element an HLS media playlist
+  ([FairPlay in Chromium pages](docs/guide.md#fairplay-in-chromium-pages));
+  FairPlay video plays in WebKit.
 
 ## Requirements
 
