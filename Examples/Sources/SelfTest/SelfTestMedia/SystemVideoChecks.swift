@@ -576,6 +576,7 @@ private final class BoundedOnce<T: Sendable>: @unchecked Sendable {
 /// actor there and traps. The writer is not Sendable; nothing else uses it
 /// until this returns.
 func finishWriting(_ writer: AVAssetWriter, isolation: isolated (any Actor)? = #isolation) async {
-    nonisolated(unsafe) let writer = writer
-    await Task.detached { await writer.finishWriting() }.value
+    struct Handoff: @unchecked Sendable { let writer: AVAssetWriter }
+    let handoff = Handoff(writer: writer)
+    await Task.detached { await handoff.writer.finishWriting() }.value
 }
