@@ -1,6 +1,13 @@
 // swift-tools-version: 6.0
 import PackageDescription
 
+// What every module of SelfTest's checks builds on.
+let selfTestDependencies: [Target.Dependency] = [
+    "SelfTestKit",
+    .product(name: "CefSwiftUI", package: "CefSwift"),
+    .product(name: "CefChromium", package: "CefSwift"),
+]
+
 let package = Package(
     name: "CefSwiftExamples",
     platforms: [.macOS(.v15)],
@@ -70,20 +77,65 @@ let package = Package(
             exclude: ["cefapp.json"]
         ),
         // End-to-end checks against the real Chromium runtime; CI runs it.
+        // The app (Sources/SelfTest/SelfTest) starts Chromium and runs the
+        // groups of checks; the harness (SelfTestKit) and the checks, by
+        // area, are modules of their own under Sources/SelfTest, so that a
+        // release build compiles them side by side and a change to one
+        // area's checks recompiles that module only.
         .executableTarget(
             name: "SelfTest",
             dependencies: [
+                "SelfTestKit", "SelfTestPages", "SelfTestBrowser", "SelfTestProfiles", "SelfTestGraphics",
+                "SelfTestMedia", "SelfTestChromium", "SelfTestBenchmarks",
                 .product(name: "CefSwiftUI", package: "CefSwift"),
-                .product(name: "CefChromium", package: "CefSwift"),
-                .product(name: "CefPasskeys", package: "CefSwift"),
-                .product(name: "CefProtectedMedia", package: "CefSwift"),
-                "SystemEngine",
-                "OwnWindowCapture",
             ],
-            exclude: ["cefapp.json"],
+            path: "Sources/SelfTest/SelfTest",
+            exclude: ["cefapp.json"]
+        ),
+        .target(
+            name: "SelfTestKit",
+            dependencies: [.product(name: "CefKit", package: "CefSwift"), "OwnWindowCapture"],
+            path: "Sources/SelfTest/SelfTestKit",
             // An unpacked extension the extension checks load: a test
             // fixture, not something CefSwift ships.
             resources: [.copy("Resources/TestExtension")]
+        ),
+        .target(
+            name: "SelfTestPages",
+            dependencies: selfTestDependencies + [.product(name: "CefPasskeys", package: "CefSwift")],
+            path: "Sources/SelfTest/SelfTestPages"
+        ),
+        .target(
+            name: "SelfTestBrowser",
+            dependencies: selfTestDependencies + [.product(name: "CefPasskeys", package: "CefSwift")],
+            path: "Sources/SelfTest/SelfTestBrowser"
+        ),
+        .target(
+            name: "SelfTestProfiles",
+            dependencies: selfTestDependencies + [.product(name: "CefPasskeys", package: "CefSwift")],
+            path: "Sources/SelfTest/SelfTestProfiles"
+        ),
+        .target(
+            name: "SelfTestGraphics",
+            dependencies: selfTestDependencies + ["OwnWindowCapture"],
+            path: "Sources/SelfTest/SelfTestGraphics"
+        ),
+        .target(
+            name: "SelfTestMedia",
+            dependencies: selfTestDependencies + [
+                .product(name: "CefProtectedMedia", package: "CefSwift"), "SystemEngine",
+            ],
+            path: "Sources/SelfTest/SelfTestMedia"
+        ),
+        .target(
+            name: "SelfTestChromium",
+            dependencies: selfTestDependencies,
+            path: "Sources/SelfTest/SelfTestChromium"
+        ),
+        .target(
+            name: "SelfTestBenchmarks",
+            dependencies: selfTestDependencies + ["OwnWindowCapture", "SelfTestGraphics"],
+            path: "Sources/SelfTest/SelfTestBenchmarks"
         ),
         // Unit tests of the Browser example's own logic.
         .testTarget(name: "BrowserTests", dependencies: ["Browser"]),

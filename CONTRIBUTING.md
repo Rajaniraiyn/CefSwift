@@ -148,7 +148,12 @@ It prints one `PASS`, `FAIL` or `SKIP` line per check, a `SUMMARY` line,
 and exits with the number of failures. Keep the screen unlocked while it
 runs; the offscreen painting check is skipped when its window cannot be
 seen. CI runs it on every pull request. Add a check in
-`Examples/Sources/SelfTest` for new behavior that crosses into CEF.
+`Examples/Sources/SelfTest` for new behavior that crosses into CEF: in the
+module of its area (`SelfTestPages`, `SelfTestBrowser`, `SelfTestProfiles`,
+`SelfTestGraphics`, `SelfTestMedia`, `SelfTestChromium`), with what several
+modules share in `SelfTestKit`, and a new group in `SelfTest.checkGroups`
+(`SelfTest/SelfTest.swift`). The modules compile side by side, so a
+declaration another module uses is `package`.
 
 - `SELFTEST_ONLY=passkeys,discard` runs only the named groups of checks
   (`SelfTest.checkGroups` lists them).

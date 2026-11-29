@@ -134,7 +134,7 @@ def text(path: str) -> str:
 
 def check_groups() -> list:
     """(group, check function) in `SelfTest.checkGroups` order."""
-    source = text("Examples/Sources/SelfTest/SelfTest.swift")
+    source = text("Examples/Sources/SelfTest/SelfTest/SelfTest.swift")
     start = source.index("static let checkGroups")
     end = source.index("]\n", start)
     return GROUP_ENTRY.findall(source[start:end])
@@ -202,7 +202,7 @@ def selftest_file_groups(path: str):
     return owners
 
 
-HELPER = re.compile(r"^ {0,4}(?:@\w+ )*(?:public |private |fileprivate |static |nonisolated )*func (\w+)", re.M)
+HELPER = re.compile(r"^ {0,4}(?:@\w+ )*(?:public |package |private |fileprivate |static |nonisolated )*func (\w+)", re.M)
 # Where a declaration at a type's top level, or the type itself, ends.
 BOUNDARY = re.compile(r"^ {0,4}(?:\S)", re.M)
 

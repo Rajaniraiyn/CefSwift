@@ -9,7 +9,7 @@ Two measurements, each on a bundled example:
     Scripts/measure-services.py browser Examples/dist/Browser.app [--runs 3] [--idle 40]
 
 `selftest` runs SelfTest with `-benchmarkServices YES`
-(`Examples/Sources/SelfTest/ServiceBenchmark.swift`): it calls each service
+(`Examples/Sources/SelfTest/SelfTestBenchmarks/ServiceBenchmark.swift`): it calls each service
 once cold and five times warm and pauses after each, and this script reads
 the footprint of the app and every helper process at each pause. `--idle N`
 also waits N seconds without calls and measures again.
