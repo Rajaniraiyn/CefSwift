@@ -17,3 +17,7 @@ and FairPlay test streams.
 <!-- section docs/guide.md#playing-streaming-services -->
 
 <!-- section docs/design-notes.md#system-media-decoders-a-sandboxed-service-flac-and-native-functions -->
+
+<!-- section docs/design-notes.md#system-video-decoders-measured-not-built -->
+
+<!-- section docs/design-notes.md#the-re-encoding-route -->
