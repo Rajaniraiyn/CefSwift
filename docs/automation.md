@@ -204,9 +204,13 @@ At most four macOS jobs run at a time.
 
 Builds are incremental. `.build`, `Examples/.build` and the sanitizers'
 scratch paths are cached per toolchain, saved from `main` and restored on
-every branch (the newest entry for that toolchain), and
-`Scripts/restore-mtimes.py` sets each file to its last commit's time, so
-only the files that changed since the cached build recompile. Every job
+every branch (the newest entry for that toolchain). Each cache holds the
+commit it was built from (`.cache-source-commit`), and
+`Scripts/restore-mtimes.py` gives unchanged files a fixed old time and the
+files that differ from that commit the current time, so only those
+recompile. Commit times would not do: a pull request's files keep their own
+commits' times, which can be older than the cached build. A cache without a
+marker, or with a commit the checkout lacks, rebuilds everything. Every job
 that builds checks that the build left the working tree clean.
 
 What CI verifies, and what it does not:
