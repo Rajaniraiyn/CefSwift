@@ -40,24 +40,48 @@ struct FlacFragmentWriter {
         // 20-bit rate, 3-bit channels - 1, 5-bit bits - 1, 36-bit total (0: unknown).
         info[10] = UInt8((rate >> 12) & 255)
         info[11] = UInt8((rate >> 4) & 255)
-        info[12] = UInt8(((rate & 15) << 4) | ((channels - 1) << 1) | (((bits - 1) >> 4) & 1))
+        let rateLow: Int = (rate & 15) << 4
+        let channelBits: Int = (channels - 1) << 1
+        let bitsHigh: Int = ((bits - 1) >> 4) & 1
+        info[12] = UInt8(rateLow | channelBits | bitsHigh)
         info[13] = UInt8(((bits - 1) & 15) << 4)
         let dfLa = Box.full("dfLa", 0, 0, [0x80, 0, 0, 34] + info)
-        let entry = Box.box("fLaC", [0, 0, 0, 0, 0, 0] + Box.u16(1) + [UInt8](repeating: 0, count: 8)
-            + Box.u16(channels) + Box.u16(bits) + [0, 0, 0, 0] + Box.u32(rate > 65535 ? 0 : rate << 16) + dfLa)
+        // Written in parts: one long `+` chain is too slow for the type checker.
+        var entryBody: [UInt8] = [0, 0, 0, 0, 0, 0]
+        entryBody += Box.u16(1)
+        entryBody += [UInt8](repeating: 0, count: 8)
+        entryBody += Box.u16(channels)
+        entryBody += Box.u16(bits)
+        entryBody += [0, 0, 0, 0]
+        entryBody += Box.u32(rate > 65535 ? 0 : rate << 16)
+        entryBody += dfLa
+        let entry = Box.box("fLaC", entryBody)
         let stbl = Box.box("stbl", Box.full("stsd", 0, 0, Box.u32(1) + entry) + Box.full("stts", 0, 0, Box.u32(0))
             + Box.full("stsc", 0, 0, Box.u32(0)) + Box.full("stsz", 0, 0, Box.u32(0) + Box.u32(0))
             + Box.full("stco", 0, 0, Box.u32(0)))
         let dinf = Box.box("dinf", Box.full("dref", 0, 0, Box.u32(1) + Box.full("url ", 0, 1, [])))
         let minf = Box.box("minf", Box.full("smhd", 0, 0, [0, 0, 0, 0]) + dinf + stbl)
         let mdhd = Box.full("mdhd", 0, 0, Box.u32(0) + Box.u32(0) + Box.u32(rate) + Box.u32(0) + [0x55, 0xc4, 0, 0])
-        let hdlr = Box.full("hdlr", 0, 0, Box.u32(0) + Box.fourcc("soun") + Box.u32(0) + Box.u32(0) + Box.u32(0)
-            + Box.fourcc("SoundHandler") + [0])
+        var handler: [UInt8] = Box.u32(0)
+        handler += Box.fourcc("soun")
+        handler += Box.u32(0) + Box.u32(0) + Box.u32(0)
+        handler += Box.fourcc("SoundHandler")
+        handler += [0]
+        let hdlr = Box.full("hdlr", 0, 0, handler)
         let mdia = Box.box("mdia", mdhd + hdlr + minf)
-        let tkhd = Box.full("tkhd", 0, 3, Box.u32(0) + Box.u32(0) + Box.u32(1) + Box.u32(0) + Box.u32(0) + Box.u32(0)
-            + Box.u32(0) + Box.u16(0) + Box.u16(0) + Box.u16(0x100) + Box.u16(0) + Box.matrix + Box.u32(0) + Box.u32(0))
-        let mvhd = Box.full("mvhd", 0, 0, Box.u32(0) + Box.u32(0) + Box.u32(1000) + Box.u32(0) + Box.u32(0x10000)
-            + Box.u16(0x100) + [UInt8](repeating: 0, count: 10) + Box.matrix + [UInt8](repeating: 0, count: 24) + Box.u32(2))
+        var track: [UInt8] = Box.u32(0) + Box.u32(0) + Box.u32(1)
+        track += Box.u32(0) + Box.u32(0) + Box.u32(0) + Box.u32(0)
+        track += Box.u16(0) + Box.u16(0) + Box.u16(0x100) + Box.u16(0)
+        track += Box.matrix
+        track += Box.u32(0) + Box.u32(0)
+        let tkhd = Box.full("tkhd", 0, 3, track)
+        var movie: [UInt8] = Box.u32(0) + Box.u32(0) + Box.u32(1000) + Box.u32(0)
+        movie += Box.u32(0x10000) + Box.u16(0x100)
+        movie += [UInt8](repeating: 0, count: 10)
+        movie += Box.matrix
+        movie += [UInt8](repeating: 0, count: 24)
+        movie += Box.u32(2)
+        let mvhd = Box.full("mvhd", 0, 0, movie)
         let mvex = Box.box("mvex", Box.full("trex", 0, 0, Box.u32(1) + Box.u32(1) + Box.u32(0) + Box.u32(0) + Box.u32(0)))
         let ftyp = Box.box("ftyp", Box.fourcc("iso6") + Box.u32(0) + Box.fourcc("iso6") + Box.fourcc("mp41"))
         return Data(ftyp + Box.box("moov", mvhd + Box.box("trak", tkhd + mdia) + mvex))

@@ -59,6 +59,7 @@ export default defineConfig({
       {
         label: "Performance",
         items: [
+          "performance/compared",
           "performance/memory",
           "performance/startup",
           "performance/offscreen-frames",
