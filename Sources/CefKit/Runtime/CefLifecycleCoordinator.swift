@@ -60,7 +60,9 @@ extension CefRuntime {
         /// next asks for work (input, a page, the network or another
         /// process does). A timer of the main thread's own can then run up
         /// to that much late. The default, a quarter of a second, wakes an
-        /// idle app about 4 times a second instead of 30.
+        /// idle app about 4 times a second instead of 30. With
+        /// ``CefRuntime/MessageLoop/chromium`` Chromium wakes itself, and
+        /// this has no effect.
         public var idleMessageLoopInterval: Duration?
 
         public init(reducedOffscreenFrameRate: Int? = 30, idleMessageLoopInterval: Duration? = .milliseconds(250)) {
@@ -263,7 +265,10 @@ final class CefLifecycleCoordinator {
     /// or while the app is hidden, which Chromium does not notice for a
     /// view in the app's own window; shows it again after.
     private func applyNativeViewVisibility(_ page: CefPage, window: NSWindow?, isAppUnhiding: Bool) {
-        guard page.isWindowedInAppView, let native = page.nativeView, let window else { return }
+        // A closing page's view is on its way out: touching it (hiding it
+        // autoreleases it) only keeps it, and the page, alive longer.
+        guard page.isWindowedInAppView, !page.isChromiumBrowserClosing, let native = page.nativeView, let window
+        else { return }
         // Covered windows Chromium mostly notices itself, but not when the
         // cover belongs to another space or app it does not track, and it
         // shows the page again whenever the view moves or shows; so any

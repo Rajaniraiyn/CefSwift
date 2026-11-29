@@ -1,3 +1,4 @@
+import AppKit
 import CCef
 import Foundation
 
@@ -25,6 +26,10 @@ import Foundation
 /// A slice of work is no sign of a busy Chromium: CEF runs its loop for up
 /// to 10 ms, until no task is due within that time, so slices that run a
 /// timer are long whatever the timer does.
+///
+/// With ``CefRuntime/MessageLoop/chromium`` none of that applies: the pump
+/// only starts `cef_run_message_loop()` inside the app's run loop and ends
+/// it when the app quits.
 @MainActor
 final class CefMessagePump {
     /// How often the timer looks after a request.
@@ -39,8 +44,16 @@ final class CefMessagePump {
     /// ``quietPeriod``; `nil` keeps ``busyInterval``.
     var idleInterval: TimeInterval?
 
+    /// Which loop runs Chromium's work; set before ``start()``.
+    var messageLoop: CefRuntime.MessageLoop = .external
+
     private var timer: Timer?
     private var isRunning = false
+    /// Whether `cef_run_message_loop()` is on the stack
+    /// (``CefRuntime/MessageLoop/chromium``).
+    private(set) var isRunningChromiumLoop = false
+    /// Called once `cef_run_message_loop()` has returned.
+    private var chromiumLoopDidEnd: (() -> Void)?
     /// Whether Chromium is running work right now: code called from here is
     /// inside a CEF callback.
     private(set) var isPerformingWork = false
@@ -55,7 +68,87 @@ final class CefMessagePump {
         isRunning = true
         startedAt = Date()
         lastBusy = startedAt
-        schedule(after: Self.busyInterval)
+        if messageLoop == .chromium {
+            startChromiumLoop()
+        } else {
+            schedule(after: Self.busyInterval)
+        }
+    }
+
+    /// Runs Chromium's own loop inside the app's: `cef_run_message_loop()`
+    /// finds `NSApp` running, and takes events itself until it is told to
+    /// quit. Started from a run loop timer rather than a block on the main
+    /// queue, which would hold that queue (and the main actor) for as long
+    /// as the loop runs. Only in the default mode, so it never starts
+    /// inside a menu's or a drag's tracking loop.
+    private func startChromiumLoop() {
+        let timer = Timer(fire: Date(), interval: 0, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.isRunning else { return }
+                self.timer = nil
+                self.isRunningChromiumLoop = true
+                cef_run_message_loop()
+                self.isRunningChromiumLoop = false
+                guard let didEnd = self.chromiumLoopDidEnd else {
+                    // Chromium ended its loop by itself: nothing would run
+                    // its work any more, so it starts again.
+                    CefLog.error("CefSwift: Chromium's message loop returned unasked; starting it again")
+                    if self.isRunning { self.startChromiumLoop() }
+                    return
+                }
+                self.chromiumLoopDidEnd = nil
+                // Out of this timer's callout first.
+                DispatchQueue.main.async { didEnd() }
+            }
+        }
+        RunLoop.main.add(timer, forMode: .default)
+        self.timer = timer
+    }
+
+    /// Asks Chromium's own loop to return, which it does once every
+    /// Chromium window has closed; `didEnd` runs after it has.
+    func quitChromiumLoop(then didEnd: @escaping () -> Void) {
+        guard isRunningChromiumLoop else {
+            didEnd()
+            return
+        }
+        guard chromiumLoopDidEnd == nil else { return }
+        chromiumLoopDidEnd = didEnd
+        Self.withoutChromiumsTerminationNotice { cef_quit_message_loop() }
+    }
+
+    /// Runs `body` with `NSApplication.willTerminateNotification` posts
+    /// for the application dropped.
+    ///
+    /// Quitting Chromium's loop releases its last keep-alive, and Chromium
+    /// then posts that notification itself
+    /// (`chrome::HandleAppExitingForPlatform`), as Chrome ends
+    /// `-[NSApplication run]` that way. Here the app has not terminated
+    /// yet: it does once Chromium has shut down, and AppKit posts the
+    /// notification then. Without this, observers would hear it twice,
+    /// the first time while Chromium is still running.
+    private nonisolated static func withoutChromiumsTerminationNotice(_ body: () -> Void) {
+        let selector = NSSelectorFromString("postNotificationName:object:userInfo:")
+        guard let method = class_getInstanceMethod(NotificationCenter.self, selector) else {
+            body()
+            return
+        }
+        typealias Post = @convention(c) (AnyObject, Selector, NSString, AnyObject?, NSDictionary?) -> Void
+        let original = method_getImplementation(method)
+        let post = unsafeBitCast(original, to: Post.self)
+        let name = NSApplication.willTerminateNotification.rawValue
+        // Sendable, so no main-actor check: other threads post meanwhile.
+        let filter: @convention(block) @Sendable (AnyObject, NSString, AnyObject?, NSDictionary?) -> Void = {
+            center, notification, object, userInfo in
+            // Only this name, and only for the application object.
+            if notification as String == name, object is NSApplication { return }
+            post(center, selector, notification, object, userInfo)
+        }
+        let replacement = imp_implementationWithBlock(filter)
+        method_setImplementation(method, replacement)
+        body()
+        method_setImplementation(method, original)
+        imp_removeBlock(replacement)
     }
 
     func stop() {
@@ -82,7 +175,7 @@ final class CefMessagePump {
     }
 
     private func workRequested(delayMilliseconds: Int64) {
-        guard isRunning else { return }
+        guard isRunning, messageLoop == .external else { return }
         lastBusy = Date()
         if delayMilliseconds <= 0 {
             timer?.invalidate()

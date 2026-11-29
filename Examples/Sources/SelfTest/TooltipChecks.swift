@@ -71,7 +71,7 @@ extension SelfTest {
         } else {
             view = hostWindowed(page)
         }
-        guard await loaded(page, title: "transfer"), let native = page.nativeView, let host = native.window else {
+        guard await loaded(page, title: "transfer"), page.nativeView?.window != nil else {
             check("tooltips (\(name)): page loads", false, detail: page.title)
             page.close(force: true)
             _ = await waitUntil { page.state == .closed }
@@ -79,26 +79,33 @@ extension SelfTest {
             return
         }
         _ = try? await page.evaluateJavaScript(tooltipPage)
-        let location = native.convert(CGPoint(x: native.bounds.midX, y: native.bounds.midY), to: nil)
         for step in 0..<2 where page.tooltip == nil {
-            if let event = NSEvent.mouseEvent(
-                with: .mouseMoved, location: CGPoint(x: location.x + CGFloat(step), y: location.y), modifierFlags: [],
-                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: host.windowNumber, context: nil,
-                eventNumber: 0, clickCount: 0, pressure: 0)
-            {
-                // Straight to the view under the point, as AppKit's
-                // tracking areas would deliver it.
-                let target = host.contentView?.hitTest(host.contentView?.convert(event.locationInWindow, from: nil) ?? .zero)
-                (target ?? native).mouseMoved(with: event)
-            }
+            sendHover(to: page, offset: CGFloat(step))
             _ = await waitUntil(timeout: .seconds(2)) { page.tooltip != nil }
         }
         // Not a check: AppKit delivers hovers only from the real pointer,
         // which an unattended run must not move.
         print("NOTE tooltips (\(name)): a synthesized hover reported \(page.tooltip?.text ?? "no tooltip")")
         page.close(force: true)
-        _ = await waitUntil { page.state == .closed && (cefWindow?.isClosed ?? true) }
+        // Nothing here holds Chromium's view, so the page closes at once.
+        let closed = await waitUntil(timeout: .seconds(2)) { page.state == .closed && (cefWindow?.isClosed ?? true) }
         view?.removeFromSuperview()
+        check("tooltips (\(name)): a closed page closes within 2 s", closed, detail: "\(page.state)")
         check("tooltips (\(name)): closing hides it", page.tooltip == nil)
+    }
+
+    /// A mouse-moved event at the middle of the page's view, sent straight
+    /// to the view under it, as AppKit's tracking areas would deliver it.
+    /// Holds no reference to Chromium's view after it returns.
+    private static func sendHover(to page: CefPage, offset: CGFloat) {
+        guard let native = page.nativeView, let host = native.window else { return }
+        let location = native.convert(CGPoint(x: native.bounds.midX, y: native.bounds.midY), to: nil)
+        guard let event = NSEvent.mouseEvent(
+            with: .mouseMoved, location: CGPoint(x: location.x + offset, y: location.y), modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: host.windowNumber, context: nil,
+            eventNumber: 0, clickCount: 0, pressure: 0)
+        else { return }
+        let target = host.contentView?.hitTest(host.contentView?.convert(event.locationInWindow, from: nil) ?? .zero)
+        (target ?? native).mouseMoved(with: event)
     }
 }

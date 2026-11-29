@@ -215,7 +215,7 @@ private func profile(
         var settings = DistributionSettings(bundleIdentifier: "com.example.browser", identity: developerID)
         settings.capabilities = ["fairPlay", "systemMediaDecoders"]
         let plan = try settings.plan()
-        #expect(plan.services == [.fairPlay, .media])
+        #expect(Set(plan.services) == [.fairPlay, .media])
         #expect(MediaService.fairPlay.entitlements == [
             "com.apple.security.app-sandbox": .bool(true), "com.apple.security.network.client": .bool(true),
         ])

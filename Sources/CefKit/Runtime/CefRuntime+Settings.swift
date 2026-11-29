@@ -21,9 +21,9 @@ final class MappedCefSettings {
     init(configuration: CefRuntime.Configuration, frameworkDirectory: URL?, locale: String? = nil) {
         raw.size = MemoryLayout<cef_settings_t>.stride
         raw.no_sandbox = configuration.isSandboxEnabled ? 0 : 1
-        // Chromium's message loop is driven from the app's run loop
-        // (CefMessagePump), the only mode macOS apps support.
-        raw.external_message_pump = 1
+        // CefMessagePump runs Chromium's work from the app's run loop,
+        // through CEF's external pump or Chromium's own loop.
+        raw.external_message_pump = configuration.messageLoop == .external ? 1 : 0
         raw.multi_threaded_message_loop = 0  // unsupported on macOS
         raw.log_severity = configuration.logSeverity.cefValue
         raw.persist_session_cookies = configuration.persistsSessionCookies ? 1 : 0

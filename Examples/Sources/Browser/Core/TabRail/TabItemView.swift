@@ -22,12 +22,7 @@ struct TabItemView: View {
         HStack(spacing: 6) {
             TabFavicon(tab: tab)
             if style == .tab || style == .row {
-                Text(tab.displayTitle)
-                    .font(.system(size: 12, weight: tab.isActive ? .medium : .regular))
-                    .foregroundStyle(tab.isActive ? .primary : .secondary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                TabTitle(tab: tab).frame(maxWidth: .infinity, alignment: .leading)
                 indicators
                 closeButton
             }
@@ -59,9 +54,8 @@ struct TabItemView: View {
         .gesture(TapGesture().modifiers(.shift).onEnded { controller.click(tab, modifiers: .shift) })
         .simultaneousGesture(dragOut)
         .contextMenu { TabMenu(tab: tab) }
-        .help(tab.helpText)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(tab.displayTitle)
+        .modifier(TabDescription(tab: tab))
         .accessibilityValue(tab.accessibilityState)
         .accessibilityAddTraits(tab.isActive ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { Task { try? await tab.select() } }
@@ -121,6 +115,33 @@ struct TabItemView: View {
     private var dragOut: some Gesture {
         DragGesture(minimumDistance: 6, coordinateSpace: .global)
             .onChanged { _ in controller.beginDrag(of: tab) }
+    }
+}
+
+/// A tab's title. A view of its own, so a title change, which some pages
+/// make many times a second, updates this text alone, not the tab around
+/// it with its gestures and menus.
+struct TabTitle: View {
+    let tab: CefTab
+
+    var body: some View {
+        Text(tab.displayTitle)
+            .font(.system(size: 12, weight: tab.isActive ? .medium : .regular))
+            .foregroundStyle(tab.isActive ? .primary : .secondary)
+            .lineLimit(1)
+            .truncationMode(.tail)
+    }
+}
+
+/// A tab's tooltip and VoiceOver label, which follow its title: as
+/// ``TabTitle``, kept out of the tab's own body.
+struct TabDescription: ViewModifier {
+    let tab: CefTab
+
+    func body(content: Content) -> some View {
+        content
+            .help(tab.helpText)
+            .accessibilityLabel(tab.displayTitle)
     }
 }
 
