@@ -16,9 +16,10 @@
 #     or two runners by the last main run's group timings. Main runs
 #     everything. At most four macOS jobs run at a time.
 #   - Builds are incremental: `.build` directories are cached from main
-#     (saved there, restored everywhere), and Scripts/restore-mtimes.py
-#     gives each file its last commit's time, so only files changed since
-#     the cached build recompile. The CEF distribution is cached extracted,
+#     (saved there, restored everywhere) with the commit they were built
+#     from; Scripts/restore-mtimes.py gives unchanged files an old fixed
+#     time and files changed since that commit the current time, so only
+#     those recompile, and a cache it cannot place rebuilds everything. The CEF distribution is cached extracted,
 #     so a hit downloads and unpacks nothing.
 #   - Pull requests merge without being up to date, so the run on main is
 #     the check after the merge; a failure there names the commits since
@@ -161,10 +162,10 @@ jobs:
           key: unit-${{ steps.toolchain.outputs.id }}-${{ github.sha }}
           restore-keys: unit-${{ steps.toolchain.outputs.id }}-
 
-      # Each file at its last commit's time: only what changed since the
-      # cached build recompiles.
+      # Unchanged files at a fixed old time, files changed since the cached
+      # build's commit at the current time: only those recompile.
       - name: Restore modification times
-        run: Scripts/restore-mtimes.py
+        run: Scripts/restore-mtimes.py --marker .build/.cache-source-commit
 
       # Offline checks of the update logic (release selection, manifest,
       # archive extraction, API-version handling).
@@ -261,6 +262,10 @@ jobs:
             exit 1
           fi
 
+      - name: Record the commit the build is of
+        if: env.SAVE_CACHES == 'true'
+        run: git rev-parse HEAD > .build/.cache-source-commit
+
       - name: Save the build
         if: env.SAVE_CACHES == 'true'
         uses: actions/cache/save@v4
@@ -299,7 +304,7 @@ jobs:
           restore-keys: sanitizers-${{ steps.toolchain.outputs.id }}-
 
       - name: Restore modification times
-        run: Scripts/restore-mtimes.py
+        run: Scripts/restore-mtimes.py --marker .build-sanitizers/.cache-source-commit
 
       - name: Test with Thread Sanitizer
         run: swift test --sanitize=thread --scratch-path .build-sanitizers/thread
@@ -309,6 +314,10 @@ jobs:
       # links it.
       - name: Test with Address Sanitizer
         run: swift test --sanitize=address --build-system native --scratch-path .build-sanitizers/address
+
+      - name: Record the commit the build is of
+        if: env.SAVE_CACHES == 'true'
+        run: git rev-parse HEAD > .build-sanitizers/.cache-source-commit
 
       - name: Save the builds
         if: env.SAVE_CACHES == 'true'
@@ -365,7 +374,7 @@ jobs:
           restore-keys: selftest-${{ steps.toolchain.outputs.id }}-
 
       - name: Restore modification times
-        run: Scripts/restore-mtimes.py
+        run: Scripts/restore-mtimes.py --marker Examples/.build/.cache-source-commit
 
       # The plugin keeps its cache in the invoking package's .cef/.
       - name: Cache the CEF distribution
@@ -511,6 +520,10 @@ jobs:
           fi
 
       # From shard 1, which on main also builds the other examples.
+      - name: Record the commit the build is of
+        if: env.SAVE_CACHES == 'true' && matrix.index == 1
+        run: git rev-parse HEAD > Examples/.build/.cache-source-commit
+
       - name: Save the build
         if: env.SAVE_CACHES == 'true' && matrix.index == 1
         uses: actions/cache/save@v4
@@ -544,7 +557,7 @@ jobs:
           restore-keys: unit-${{ steps.toolchain.outputs.id }}-
 
       - name: Restore modification times
-        run: Scripts/restore-mtimes.py
+        run: Scripts/restore-mtimes.py --marker .build/.cache-source-commit
 
       - name: Documentation samples compile
         run: Scripts/check-doc-samples.py

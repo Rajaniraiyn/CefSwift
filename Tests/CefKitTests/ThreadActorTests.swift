@@ -182,7 +182,7 @@ private actor ProbeActor {
     @MainActor @Test func messageLoopSlowsDownOnlyOnceQuiet() {
         let pump = CefMessagePump()
         let busy = CefMessagePump.busyInterval
-        let start = pump.lastBusy
+        let start = pump.startedAt
         let afterStartup = CefMessagePump.startupPeriod
         #expect(pump.heartbeatInterval(now: start.addingTimeInterval(afterStartup + 5)) == busy)
         pump.idleInterval = 0.25
