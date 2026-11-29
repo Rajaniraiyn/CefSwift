@@ -306,7 +306,8 @@ public final class CefFairPlay {
 
     /// `Resources/fairplay.js`, a function of the bridge and the key systems.
     static let pageScript: String = {
-        guard let url = Bundle.module.url(forResource: "fairplay", withExtension: "js"),
+        guard let url = Bundle.cefSwiftResources("CefSwift_CefProtectedMedia", module: .module)
+            .url(forResource: "fairplay", withExtension: "js"),
               let text = try? String(contentsOf: url, encoding: .utf8)
         else { return "(function () {})" }
         return text.split(separator: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
