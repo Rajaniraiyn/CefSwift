@@ -118,14 +118,18 @@ struct TabItemView: View {
     }
 }
 
-/// A tab's title, drawn by AppKit and following the tab's title itself.
+/// A tab's title, drawn by Core Animation and following the tab's title
+/// itself.
 ///
 /// Some pages change their title many times a second (a clock, a
 /// counter). Shown with SwiftUI's `Text`, each change is a transaction of
-/// the window's top bar, laid out again in the next display cycle; this
-/// view only redraws its own text, and SwiftUI hears nothing of it. Its
-/// height is fixed and it takes the width it is offered, so a new title
-/// never changes the rail's layout.
+/// the window's top bar, laid out again in the next display cycle. Drawn
+/// by an `NSView`, each change is still a display cycle of the window
+/// (layout, drag regions, drawing) and a wake-up of its own. Here a change
+/// only sets a text layer's string, committed at once; neither SwiftUI
+/// nor AppKit's display cycle hears of it. Its height is fixed and it
+/// takes the width it is offered, so a new title never changes the rail's
+/// layout.
 struct TabTitle: NSViewRepresentable {
     let tab: CefTab
 
@@ -150,9 +154,10 @@ final class TabTitleLabel: NSView {
     }
 
     var isActive = false {
-        didSet { if isActive != oldValue { needsDisplay = true } }
+        didSet { if isActive != oldValue { updateStyle() } }
     }
 
+    private let text = CATextLayer()
     private var title = ""
     /// Which `follow()` an observation belongs to: a new tab starts again.
     private var generation = 0
@@ -160,6 +165,14 @@ final class TabTitleLabel: NSView {
     init(tab: CefTab) {
         self.tab = tab
         super.init(frame: .zero)
+        wantsLayer = true
+        text.truncationMode = .end
+        text.isWrapped = false
+        // A new title appears at once, not faded in.
+        text.actions = ["contents": NSNull(), "string": NSNull(), "bounds": NSNull(), "position": NSNull(),
+                        "foregroundColor": NSNull(), "font": NSNull(), "fontSize": NSNull()]
+        layer?.addSublayer(text)
+        updateStyle()
         follow()
     }
 
@@ -169,7 +182,35 @@ final class TabTitleLabel: NSView {
     override var isFlipped: Bool { true }
     // The tab around it is the accessibility element, labelled with the title.
     override func isAccessibilityElement() -> Bool { false }
-    override func viewDidChangeEffectiveAppearance() { needsDisplay = true }
+    override func viewDidChangeEffectiveAppearance() { updateStyle() }
+
+    override func viewDidChangeBackingProperties() {
+        text.contentsScale = window?.backingScaleFactor ?? 2
+    }
+
+    override func layout() {
+        super.layout()
+        // One line, centred: the layer is as tall as the font's line.
+        let font = Self.font(isActive: isActive)
+        let lineHeight = ceil(font.ascender - font.descender + font.leading)
+        text.frame = CGRect(x: 0, y: ((bounds.height - lineHeight) / 2).rounded(), width: bounds.width, height: lineHeight)
+    }
+
+    private static func font(isActive: Bool) -> NSFont {
+        NSFont.systemFont(ofSize: 12, weight: isActive ? .medium : .regular)
+    }
+
+    private func updateStyle() {
+        let font = Self.font(isActive: isActive)
+        text.font = font
+        text.fontSize = font.pointSize
+        var color: CGColor?
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            color = (isActive ? NSColor.labelColor : NSColor.secondaryLabelColor).cgColor
+        }
+        text.foregroundColor = color
+        needsLayout = true
+    }
 
     /// Shows the title, then follows its next change.
     private func follow() {
@@ -181,24 +222,16 @@ final class TabTitleLabel: NSView {
                 self.follow()
             }
         }
-        if title != self.title {
-            self.title = title
-            needsDisplay = true
-        }
-    }
-
-    override func draw(_ dirtyRect: NSRect) {
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.lineBreakMode = .byTruncatingTail
-        let attributes: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: 12, weight: isActive ? .medium : .regular),
-            .foregroundColor: isActive ? NSColor.labelColor : NSColor.secondaryLabelColor,
-            .paragraphStyle: paragraph,
-        ]
-        let text = NSAttributedString(string: title, attributes: attributes)
-        let lineHeight = ceil(text.size().height)
-        let rect = NSRect(x: 0, y: (bounds.height - lineHeight) / 2, width: bounds.width, height: lineHeight)
-        text.draw(with: rect, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+        guard title != self.title else { return }
+        self.title = title
+        // A transaction of its own: alone in this pass of the run loop, the
+        // change goes to the screen now, while the main thread is awake,
+        // rather than waiting for the next display frame, which wakes it
+        // once more. With other changes pending, it waits for them.
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        text.string = title
+        CATransaction.commit()
     }
 }
 

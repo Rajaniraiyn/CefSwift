@@ -52,6 +52,7 @@ final class ChromeWindowHost {
             MainActor.assumeIsolated { self?.firstResponderChanged() }
         }
         ChromeAccessibilityFilter.install()
+        ChromeWindowTitles.install()
         Self.all.removeAll { $0.host == nil }
         Self.all.append(Weak(host: self))
     }
