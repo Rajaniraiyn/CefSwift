@@ -176,6 +176,7 @@ public final class CefRuntime {
         self.configuration = configuration
         messagePump = pump
         pump.idleInterval = energyPolicy.idleMessageLoopInterval.map(Self.seconds)
+        pump.messageLoop = configuration.messageLoop
         pump.start()
     }
 
@@ -300,7 +301,8 @@ public final class CefRuntime {
     /// ``State/stopped`` and a later ``initialize(configuration:)`` throws.
     func shutDownChromium() {
         guard state == .running || state == .stopping else { return }
-        guard hasNoPages, CefWindow.liveCount == 0, messagePump?.isPerformingWork != true else {
+        guard hasNoPages, CefWindow.liveCount == 0, messagePump?.isPerformingWork != true,
+              messagePump?.isRunningChromiumLoop != true else {
             CefLog.error("CefSwift: shutdown deferred: \(pages.count + servicePages.count) browsers, "
                          + "\(CefWindow.liveCount) windows still open")
             return
@@ -547,6 +549,12 @@ public final class CefRuntime {
                 drainRequests()
                 return false
             }
+            // Chromium's own loop returns first, once its windows are gone.
+            if let messagePump, messagePump.isRunningChromiumLoop {
+                suspendQuitEventIfNeeded()
+                messagePump.quitChromiumLoop { NSApp.terminate(nil) }
+                return false
+            }
             replyToQuitEvent(cancelled: false)
             shutDownChromium()
             return true
@@ -648,6 +656,12 @@ public final class CefRuntime {
 
     @_spi(Testing) public func stopSimulatingEnergyConditions() {
         lifecycleCoordinator.simulatedConditions = nil
+    }
+
+    /// Whether `cef_run_message_loop()` is running
+    /// (``CefRuntime/MessageLoop/chromium``). For tests.
+    @_spi(Testing) public var isRunningChromiumMessageLoop: Bool {
+        messagePump?.isRunningChromiumLoop == true
     }
 
     /// Follows windows, the app and the system, and publishes each

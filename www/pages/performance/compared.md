@@ -12,3 +12,5 @@ Scripts/bench/bench.py
 <!-- section docs/design-notes.md#idle-cpu-and-the-gpu-process-measured-again -->
 
 <!-- section docs/design-notes.md#renderers-the-gpu-process-launch-and-timers -->
+
+<!-- section docs/design-notes.md#chromiums-own-message-loop -->

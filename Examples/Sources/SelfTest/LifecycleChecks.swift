@@ -16,6 +16,34 @@ extension SelfTest {
         await tabGroupChecks(.windowed)
         await tabGroupChecks(.chromeStyle)
         await energyPolicyChecks()
+        await runProbe("messageLoop", label: "Chromium's message loop")
+    }
+
+    /// In a probe started with ``CefRuntime/MessageLoop/chromium``: the
+    /// loop runs inside the app's, pages load and talk to the main thread,
+    /// and the probe's quit checks see Chromium shut down before
+    /// `willTerminate`, once.
+    static func messageLoopProbeChecks() async {
+        check("Chromium's own loop runs inside the app's",
+              await waitUntil { CefRuntime.shared.isRunningChromiumMessageLoop })
+        guard let hosted = await HostedBenchmarkPage(.windowed, url: URL(string: "selftest://bench/animated.html")!) else {
+            check("a windowed page opens", false)
+            return
+        }
+        let page = hosted.page
+        check("the page loads", await waitUntil { page.title == "animated" })
+        // Twenty title changes 10 ms apart, each a message to the main thread.
+        let started = ContinuousClock.now
+        _ = try? await page.evaluateJavaScript("""
+            let n = 0; (function next() { document.title = 't' + (++n); if (n < 20) setTimeout(next, 10); })(); n
+            """)
+        let arrived = await waitUntil(timeout: .seconds(5)) { page.title == "t20" }
+        let elapsed = ContinuousClock.now - started
+        check("a page's title changes reach the main thread at once", arrived && elapsed < .seconds(2),
+              detail: "\(page.title) after \(elapsed)")
+        let sum = try? await page.evaluateJavaScript("1 + 1")
+        check("evaluateJavaScript answers", sum?.doubleValue == 2, detail: "\(String(describing: sum))")
+        await hosted.close()
     }
 
     /// Whether the page and its document agree that it is visible (or
