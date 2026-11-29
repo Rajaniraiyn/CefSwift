@@ -66,6 +66,7 @@
     "compositor": [],
     "animation": [],
     "visibility": [],
+    "resizeEdges": [],
     "graphics": [],
     "accessibility": [],
     "profile": [],
