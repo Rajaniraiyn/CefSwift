@@ -205,7 +205,11 @@ the compositor's next frame, which is most of the spread. Events sent
 before a page has drawn its first frames are dropped: the first SelfTest
 run, which clicked right after the load finished, saw the click lost in
 windowed and offscreen pages and kept in a Chrome-style one, so the
-checks wait for two animation frames first.
+checks wait for two animation frames first. A wheel's scroll animates on
+the compositor and can outlive a page's own `scrollTo`: on CI's virtual
+Mac it moved the page down again after `scrollY` read 0, and a tap sent
+then landed beside its target, so the tap check waits for `scrollend` and
+ten frames at the top.
 
 ## Extensions: Chromium's own, through `chrome://extensions`
 

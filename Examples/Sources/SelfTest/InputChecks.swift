@@ -109,16 +109,36 @@ extension SelfTest {
         check("input (\(mode)): a wheel event scrolls the page", scrolled,
               detail: "scrollY \(await value("scrollY") ?? .null)")
 
-        // A touchscreen tap clicks.
-        _ = await value("scrollTo(0, 0); 0")
-        _ = await waitUntilAsync(timeout: .seconds(2)) { await value("scrollY") == .number(0) }
+        // A touchscreen tap clicks. The wheel's scroll animates on the
+        // compositor and can outlive a `scrollTo` from the page: on a slow
+        // Mac it moved the page back down after scrollY read 0, and the
+        // tap landed beside the button. So the page waits for the
+        // animation's `scrollend`, returns to the top, and stays there for
+        // ten frames before the tap.
+        let settled = await value("""
+            new Promise(resolve => {
+              const settle = () => {
+                scrollTo({ top: 0, behavior: 'instant' });
+                let frames = 0;
+                const frame = () => {
+                  frames = scrollY === 0 ? frames + 1 : 0;
+                  if (scrollY !== 0) scrollTo({ top: 0, behavior: 'instant' });
+                  frames >= 10 ? resolve(true) : requestAnimationFrame(frame);
+                };
+                requestAnimationFrame(frame);
+              };
+              if (lastScrollEnd >= lastScroll) return settle();
+              const timer = setTimeout(settle, 1500);
+              addEventListener('scrollend', () => { clearTimeout(timer); settle(); }, { once: true });
+            })
+            """)
         page.send(CefGestureInputEvent(.tapDown, at: CGPoint(x: 260, y: 30), device: .touchscreen))
         page.send(CefGestureInputEvent(.tap, at: CGPoint(x: 260, y: 30), device: .touchscreen))
         let tapped = await waitUntilAsync(timeout: .seconds(3)) {
             await value("log.includes('button click')") == .bool(true)
         }
         check("input (\(mode)): a tap gesture clicks a button", tapped,
-              detail: await value("log.slice(-4).join(' ')")?.stringValue ?? "")
+              detail: "settled \(settled ?? .null); " + (await value("log.slice(-6).join('; ')")?.stringValue ?? ""))
     }
 }
 
@@ -132,13 +152,17 @@ struct InputCheckPage: CefSchemeHandler {
             <input id="field"><button id="button">B</button>
             <script>
             const log = [];
-            addEventListener('mousedown', e => log.push(`mousedown ${e.clientX},${e.clientY}`), true);
+            const where = e => `${e.clientX},${e.clientY}${e.target.id ? ' ' + e.target.id : ''}${scrollY ? ' scrolled ' + scrollY : ''}`;
+            addEventListener('mousedown', e => log.push(`mousedown ${where(e)}`), true);
+            addEventListener('mouseup', e => log.push(`mouseup ${where(e)}`), true);
+            addEventListener('click', e => log.push(`click ${where(e)}`), true);
             addEventListener('keydown', e => log.push(`keydown ${e.code} ${e.key} ${e.keyCode}${e.shiftKey ? ' shift' : ''}${e.metaKey ? ' meta' : ''}`), true);
             document.getElementById('button').addEventListener('click', () => log.push('button click'));
             const now = () => performance.timeOrigin + performance.now();
-            var lastInput = 0, firstScroll = 0;
+            var lastInput = 0, firstScroll = 0, lastScroll = 0, lastScrollEnd = 0;
             addEventListener('input', () => { lastInput = now(); }, true);
-            addEventListener('scroll', () => { firstScroll ||= now(); });
+            addEventListener('scroll', () => { firstScroll ||= now(); lastScroll = now(); });
+            addEventListener('scrollend', () => { lastScrollEnd = now(); });
             </script>
             """
         return CefSchemeResponse(mimeType: "text/html", body: Data(html.utf8))
