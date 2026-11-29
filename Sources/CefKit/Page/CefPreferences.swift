@@ -365,6 +365,54 @@ extension CefPreferences.Key where Value == Int {
 extension CefPreferences.Key where Value == String {
     /// The home page (`homepage`).
     public static var homePage: Self { Self("homepage") }
+    /// The font pages use when they name none
+    /// (`webkit.webprefs.fonts.standard.Zyyy`). The `Zyyy` keys are for
+    /// every script; Chromium keeps others per script (`….Hans`, `….Arab`),
+    /// which a `Key` of the app's own reaches.
+    public static var standardFontFamily: Self { Self("webkit.webprefs.fonts.standard.Zyyy") }
+    /// The `serif` font (`webkit.webprefs.fonts.serif.Zyyy`).
+    public static var serifFontFamily: Self { Self("webkit.webprefs.fonts.serif.Zyyy") }
+    /// The `sans-serif` font (`webkit.webprefs.fonts.sansserif.Zyyy`).
+    public static var sansSerifFontFamily: Self { Self("webkit.webprefs.fonts.sansserif.Zyyy") }
+    /// The `monospace` font (`webkit.webprefs.fonts.fixed.Zyyy`).
+    public static var fixedFontFamily: Self { Self("webkit.webprefs.fonts.fixed.Zyyy") }
+    /// The `math` font (`webkit.webprefs.fonts.math.Zyyy`).
+    public static var mathFontFamily: Self { Self("webkit.webprefs.fonts.math.Zyyy") }
+}
+
+extension CefPreferences {
+    /// What Chrome opens at launch (`session.restore_on_startup`).
+    ///
+    /// CEF opens no window of its own at launch, so these preferences
+    /// change nothing by themselves: they keep a browser's choice with the
+    /// profile, where `chrome://settings/onStartup` shows and edits it.
+    public enum StartupBehavior: Int, Sendable, CaseIterable {
+        /// The windows and tabs open when the browser last quit.
+        case restoreLastSession = 1
+        /// The pages of ``Key/startupURLs``.
+        case openURLs = 4
+        /// A new tab page.
+        case openNewTab = 5
+    }
+}
+
+extension CefPreferences.Key where Value == CefPreferences.StartupBehavior {
+    /// What a browser opens at launch (`session.restore_on_startup`).
+    public static var startupBehavior: Self {
+        Self("session.restore_on_startup",
+             decode: { $0.intValue.flatMap(CefPreferences.StartupBehavior.init(rawValue:)) },
+             encode: { .number(Double($0.rawValue)) })
+    }
+}
+
+extension CefPreferences.Key where Value == [URL] {
+    /// The pages a browser opens at launch with
+    /// ``CefPreferences/StartupBehavior/openURLs`` (`session.startup_urls`).
+    public static var startupURLs: Self {
+        Self("session.startup_urls",
+             decode: { $0.arrayValue?.compactMap { $0.stringValue.flatMap(URL.init(string:)) } },
+             encode: { .array($0.map { .string($0.absoluteString) }) })
+    }
 }
 
 extension CefPreferences.Key where Value == [String] {

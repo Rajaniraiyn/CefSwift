@@ -8,7 +8,8 @@ something exists before they reach for `page.devTools` or a command-line
 switch.
 
 The audit was made on 2026-11-28 against CEF 158.0.6 (Chromium
-158.0.8127.89) with the C API pinned at `CEF_API_VERSION` 15600
+158.0.8127.89) with the C API pinned at `CEF_API_VERSION` 15600, then moved to 15800 on
+2026-11-29
 (`Sources/CCef/include/ccef_config.h`). A struct member or exported
 function counts as used when a Swift source of `CefKit`, `CefChromium`,
 `CefPasskeys`, `CefRenderer`, `CefBase` or `CefSwiftUI` names it; the
@@ -27,19 +28,20 @@ without public types of their own, and Swift and Foundation replace CEF's
 URL, Base64, JSON, MIME, XML, ZIP and file utilities. Those rows are at the
 end ([Utilities CefSwift uses internally](#utilities-cefswift-uses-internally)).
 
-## API added after the pin
+## Portable input (API version 15800)
 
-CEF 158 adds members at API version 15800 that the 15600 pin does not
-compile in. Using them means moving the pin
-([automation](automation.md#moving-cef_api_version)); until then they are
-**Missing**.
+CEF 158's API version 15800, which CefSwift pins since 2026-11-29, adds
+input events that reach windowed and Chrome-style pages as well as
+offscreen ones ([moving the pin](automation.md#moving-cef_api_version)).
 
-| CEF API | What it does | Who would use it |
+| CEF API | CefSwift | Status |
 |---|---|---|
-| `cef_browser_host_t.send_keyboard_event`, `send_mouse_event`, `send_gesture_event`, `send_wheel_event` | Portable input snapshots injected into web content, for windowed pages as well as offscreen ones, from any thread | Automation and agents that drive a windowed page without the DevTools Protocol's `Input` domain |
-| `cef_client_t.get_input_handler`, `cef_input_handler_t` (`on_pre_keyboard_event`, `on_keyboard_event`, `on_pre_mouse_event`, `on_pre_gesture_event`) | Sees and can swallow input before web content gets it | Gesture and shortcut handling for windowed pages |
-| `cef_keyboard_input_event_from_mac_event_ex` and the other `cef_input_event_utils_capi.h` functions | Converts an `NSEvent` into CEF's portable keyboard event | The offscreen view's key translation (`CefKeyCodes.swift` does this by hand today) |
-| `cef_window_delegate_t` and `cef_textfield_delegate_t.on_keyboard_event` (15800 variants) | Portable keyboard events for CEF Views | Only CEF Views controls, which CefSwift does not expose |
+| `cef_browser_host_t.send_mouse_event`, `send_wheel_event`, `send_keyboard_event`, `send_gesture_event` | `CefPage.send(_:)` with `CefMouseInputEvent`, `CefWheelInputEvent`, `CefKeyboardInputEvent`, `CefGestureInputEvent`; `click(at:button:clickCount:modifiers:)`, `typeText(_:)`, `press(_:modifiers:)`, `scroll(at:by:modifiers:)` | Exposed (gestures: scroll, pinch and taps; the gesture struct's fling, touch-correlation and cursor-control members are not) |
+| `cef_keyboard_input_event_from_mac_event`, `cef_windows_key_code_from_dom_code_and_key` | `CefKeyboardInputEvent(_:)` from an `NSEvent`; the Windows key code of a `Key` | Exposed |
+| `cef_keyboard_input_event_from_mac_event_ex` | — | Not exposed: a chosen keyboard layout, for replaying recorded input; the plain conversion uses the current one |
+| `cef_client_t.get_input_handler`, `cef_input_handler_t` (`on_pre_keyboard_event`, `on_keyboard_event`, `on_pre_mouse_event`, `on_pre_gesture_event`) | `page(_:handleKeyEvent:isBeforePage:)` through `cef_keyboard_handler_t` | Missing: seeing and swallowing mouse and gesture input before a windowed page gets it. Keys already reach the page delegate through the keyboard handler, which CEF still calls |
+| `cef_window_delegate_t.on_keyboard_event`, `cef_textfield_delegate_t.on_keyboard_event` | — | Not exposed: CEF Views controls, which CefSwift does not expose |
+| `TS_EVICTED_FOR_MEMORY` | `CefTerminationReason.evictedForMemory` | Exposed |
 
 `cef_browser_host_t.set_ax_viewport_collapse` is `CEF_EXPERIMENTAL` and is
 left out with every experimental member.
@@ -133,7 +135,7 @@ used.
 | `cef_permission_handler_t.on_request_media_access_permission`, `on_show_permission_prompt`, `on_dismiss_permission_prompt` | `decidePermissionFor`, `CefPermissionRequest` (camera, microphone, screen capture, system audio and the rest), `CefPermissionDecision`, the built-in sheet | Exposed |
 | `cef_request_context_t.set_content_setting`, `get_content_setting` | `profile.siteSettings` (`CefSiteSettings`: per-origin settings, defaults, exceptions, changes) | Exposed |
 | `cef_request_context_t.get_website_setting`, `set_website_setting` | — | Missing: website settings that are not content settings (dictionaries, such as a site's chosen devices) |
-| Choosing which camera or microphone a page gets | — | Missing: CEF passes no device list to `on_request_media_access_permission`; Chromium picks the default device, and a page can pick with `getUserMedia` constraints. `chrome://settings`' device handler (`initializeCaptureDevices`, `setPreferredCaptureDevice`) answered empty lists in a probe app without camera and microphone access (2026-11-29); not tried with access granted |
+| Choosing which camera or microphone a page gets | CefChromium's `profile.captureDevices`: `list(_:)` (devices and the preferred one), `setPreferred(_:for:)`, `changes` (`chrome://settings`' media-devices handler) | Partial: the profile's preferred device, which Chromium picks when a page asks for none by `deviceId`; CEF passes no device list to `on_request_media_access_permission`, so a choice per request is not possible. The handler's first report is empty until Chromium has enumerated the devices, which an earlier probe took for its answer |
 | `getDisplayMedia` picker | Chrome-style pages show Chromium's picker; `screenCapture` permission | Partial: no hook to supply the app's own picker or a preselected source |
 | `cef_display_handler_t.on_media_access_change` | `mediaCapture` (observable) | Exposed |
 | `cef_media_router_t`, `cef_media_sink_t`, `cef_media_route_t`, `cef_media_observer_t` | `CefMediaRouter`, `Sink`, `Route`, `cast(_:to:)` | Partial: `send_route_message`, `get_device_info` and the sink icon type are not exposed |
@@ -159,7 +161,8 @@ Linux only.
 | CEF API | CefSwift | Status |
 |---|---|---|
 | `cef_preference_manager_t` (`has_preference`, `get_preference`, `get_all_preferences`, `can_set_preference`, `set_preference`, `add_preference_observer`) | `profile.preferences` and `CefRuntime.shared.preferences` (`CefPreferences`): typed keys, raw names, observation, reset | Exposed |
-| Typed keys | `savesPasswords`, `fillsAddresses`, `checksSpelling`, `spellingLanguages`, `acceptLanguages`, `thirdPartyCookies`, font sizes, `homePage` and more | Exposed; any other preference is a `Key` the app declares |
+| Typed keys | `savesPasswords`, `fillsAddresses`, `checksSpelling`, `spellingLanguages`, `acceptLanguages`, `thirdPartyCookies`, font sizes and families (`standardFontFamily`, `serifFontFamily`, `sansSerifFontFamily`, `fixedFontFamily`, `mathFontFamily`), `startupBehavior`, `startupURLs`, `homePage` and more | Exposed; any other preference is a `Key` the app declares. CEF opens nothing at launch, so the startup keys only keep a browser's choice |
+| `chrome.settingsPrivate` (`getAllPrefs`, `setPref`: the preferences `chrome://settings` shows, with their type and what controls them) | `CefPreferences` | Not exposed: the same preferences through CEF's preference manager, without a host; `settingsPrivate` adds which policy or extension controls one, which nothing has asked for |
 | `cef_browser_process_handler_t.on_register_custom_preferences`, `cef_preference_registrar_t` | — | Missing: preferences of the app's own, kept with Chromium's |
 | `cef_preference_manager_get_chrome_variations_as_switches`, `_as_strings` | — | Not exposed: diagnostic only |
 | `cef_request_context_t.set_chrome_color_scheme` | `CefProfile.setColorScheme(_:accentColor:)` | Partial: the getters are not exposed |
@@ -257,8 +260,13 @@ hosts ([architecture](architecture.md#internal-page-services)).
 | Chromium's AppKit bubbles and surfaces | `CefChromiumSurface`, `chromiumSurfacePolicy` | Exposed |
 | Browsing-data removal (`chrome://settings`' clear-browsing-data handler) | `CefBrowsingData` | Partial (see [Cookies and storage](#cookies-and-storage)) |
 | Saved zoom levels (`chrome://settings`' zoom-levels handler) | `CefZoomLevels` | Exposed |
-| Site permissions through `chrome://settings`' site-settings handler | `CefSiteSettings` in CefKit, through CEF's content settings | Not exposed through the handler: it `CHECK`s unknown type names, and CEF already covers it |
-| `chrome://settings` languages, autofill, `settingsPrivate` | `CefPreferences` covers preferences | Not tried beyond confirming `languageSettingsPrivate`, `autofillPrivate` and `settingsPrivate` exist on the host |
+| Site permissions through `chrome://settings`' site-settings handler | `CefSiteSettings` in CefKit (`profile.siteSettings`: camera, microphone, location, notifications, pop-ups and 28 more; read, change, reset a site, defaults, exceptions, `changes`), through CEF's content settings | Exposed through CEF: the handler `CHECK`s unknown type names, and CEF's content settings cover the same store without a host |
+| Camera and microphone lists (`chrome://settings`' media-devices handler) | `profile.captureDevices` | Exposed (see [Media and permissions](#media-and-permissions)) |
+| Protocol handlers (`chrome://settings`' protocol-handlers handler) | `profile.protocolHandlers`: `list()` (registered, ignored, enabled), `setDefault(_:)`, `remove(_:)`, `setEnabled(_:)`, `changes` | Exposed |
+| Fonts (`chrome://settings`' font handler) and languages (`chrome.languageSettingsPrivate`) | `profile.chromiumSettings.fonts()`, `languages()`; the choices are `CefPreferences` keys | Exposed (lists); spellcheck dictionaries and per-language translate choices through `languageSettingsPrivate` are not |
+| Startup pages (`chrome://settings`' startup-pages handler) | `CefPreferences.Key.startupBehavior`, `startupURLs` | Exposed as preferences: the handler edits the same two, and CEF opens neither at launch |
+| Autofill (`chrome.autofillPrivate`) | `profile.autofill`: `addresses()`, `save(_:)`, `remove(_:)`, `paymentCards()` (no numbers), `changes` | Partial: cards and IBANs read only, by design; IBANs, Autofill AI entities and the CVC store are not listed |
+| Tab lifecycles (`discards.mojom.DetailsProvider` on `chrome://discards`) | `CefTabLifecycle.tabs()`: state (active, frozen, discarded), visibility, discard count, reasons to keep, utility rank, last active, site engagement | Exposed (read); discarding is `CefPage.discard()`. `getProcessMemoryDumps` answers too, per process, which `CefTaskManager` already covers; `freezeById` and `setAutoDiscardable` take the list's per-call identifiers and are not exposed |
 | Password manager | CefChromium's `profile.passwords`: list, add, remove, `changes` (`chrome.passwordsPrivate` on `chrome://password-manager`) | Partial: reading a password back asks for macOS authentication and never answered from a hidden host; export and import open file dialogs and were not tried |
 | Search engines (`chrome://settings`' search-engines handler) | CefChromium's `profile.searchEngines`: list, default, `changes` | Partial: choosing the default ended the browser process from a hidden host (a `CHECK`), so it is read only |
 
