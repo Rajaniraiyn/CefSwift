@@ -1,0 +1,5 @@
+
+This package vendors header files from, and downloads binary distributions
+of, the Chromium Embedded Framework (CEF), which is licensed under the
+BSD 3-Clause license. See https://github.com/chromiumembedded/cef and the
+LICENSE.txt inside any CEF binary distribution.
