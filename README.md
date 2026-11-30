@@ -367,4 +367,4 @@ The site, https://rajaniraiyn.dev/CefSwift/, is built from these files:
 
 ## License
 
-MIT. See [LICENSE](LICENSE). CEF and Chromium keep their own licenses.
+MIT. See [LICENSE](LICENSE). CEF and Chromium keep their own licenses ([NOTICE](NOTICE)).
