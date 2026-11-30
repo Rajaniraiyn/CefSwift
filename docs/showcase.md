@@ -45,7 +45,7 @@ look like UI.
 
 | File | Size | What it is | Meant for |
 |---|---|---|---|
-| [`social-preview.png`](images/social-preview.png) | 1280×640 | Name, "Build Chromium browsers and apps for macOS in Swift", and the light hero | GitHub social preview (Settings › Social preview), HN and Slack unfurls |
+| [`social-preview.png`](images/social-preview.png) | 1280×640 | Name, "Chromium browsers in Swift.", "Chrome tabs · extensions · SwiftUI · MIT" and a drawn browser outline, dark with an orange accent | GitHub social preview (Settings › Social preview, set 2026-11-30), HN and Slack unfurls |
 | [`x-article-cover.png`](images/x-article-cover.png) | 1600×900 | "How to build a Chromium browser without building Chromium" over the dark hero | X Article cover |
 
 ### X thread (`docs/images/x-thread/`, 1600×900 each)
