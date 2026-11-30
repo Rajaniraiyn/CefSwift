@@ -40,7 +40,7 @@ Xcode project too), the second builds and opens it.
 curl -fsSL https://raw.githubusercontent.com/Rajaniraiyn/CefSwift/main/Scripts/new-app.sh \
     | sh -s -- MyBrowser --template browser
 cd MyBrowser && swift package --allow-writing-to-package-directory --allow-network-connections all \
-    cef bundle --product MyBrowser --open
+    cef bundle --product MyBrowser && open dist/MyBrowser.app
 ```
 
 In a package that already depends on CefSwift, `swift package cef new <Name>`

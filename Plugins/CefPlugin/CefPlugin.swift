@@ -90,7 +90,9 @@ struct CefPlugin: CommandPlugin {
           --architectures (cefapp.json "architectures") chooses what to build
           and bundle, the build machine's by default: CEF's distribution for
           each architecture is downloaded once, and universal merges the two.
-          --open opens the app once it is bundled.
+          --open opens the app once it is bundled (SwiftPM's plugin sandbox
+          blocks this unless swift package runs with --disable-sandbox;
+          otherwise the open command to run is printed).
           --localizations chooses Chromium's locale packs: those of the app's
           localizations (CFBundleLocalizations), its development language and
           English (application, the default), all of them, or those of a
@@ -217,8 +219,13 @@ struct CefPlugin: CommandPlugin {
         if opensApp {
             let app = outputDirectory.appendingPathComponent("\(productName).app")
             print("[cef] Opening \(app.path)")
-            guard try Tool.runStreaming("/usr/bin/open", [app.path]) == 0 else {
-                throw PluginError("Could not open \(app.path); open it yourself.")
+            // SwiftPM's plugin sandbox keeps LaunchServices from opening
+            // the app (kLSNoExecutableErr) unless `swift package` runs with
+            // --disable-sandbox. The app is built either way, so say how to
+            // open it instead of failing.
+            if try Tool.runStreaming("/usr/bin/open", [app.path]) != 0 {
+                print("[cef] macOS does not let a sandboxed package plugin open apps. Open it with:")
+                print("    open \"\(app.path)\"")
             }
         }
     }

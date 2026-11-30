@@ -70,7 +70,7 @@ Options of `bundle`:
 | `--flavor minimal\|standard` | `minimal` | Which CEF distribution to download. See [Flavors](#flavors). |
 | `--architectures arm64\|x86_64\|universal` | `architectures`, else the build machine's | What to build the app and helper for, and which CEF framework to bundle. See [Architectures](#architectures). |
 | `--manifest <path>` | `CEF_VERSION.json` | A different CEF manifest. |
-| `--open` | Off | Opens the app once it is bundled. |
+| `--open` | Off | Opens the app once it is bundled. SwiftPM runs plugins in a sandbox in which macOS refuses to open apps (`kLSNoExecutableErr`), so this works only with `swift package --disable-sandbox`; otherwise `bundle` prints the `open` command to run. |
 
 `download` takes `--platform` (or `--architectures`), `--flavor` and
 `--manifest` as well, and `info` takes `--manifest`.
@@ -102,7 +102,7 @@ directory; then one command builds and opens the app:
 curl -fsSL https://raw.githubusercontent.com/Rajaniraiyn/CefSwift/main/Scripts/new-app.sh \
     | sh -s -- MyBrowser --template browser
 cd MyBrowser && swift package --allow-writing-to-package-directory --allow-network-connections all \
-    cef bundle --product MyBrowser --open
+    cef bundle --product MyBrowser && open dist/MyBrowser.app
 ```
 
 In a package that already depends on CefSwift, or in a checkout of it,

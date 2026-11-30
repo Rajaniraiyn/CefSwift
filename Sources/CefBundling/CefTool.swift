@@ -94,7 +94,8 @@ public enum CefTool {
 
             cd \(scaffold.output.path.replacingOccurrences(of: " ", with: "\\ "))
             swift package --allow-writing-to-package-directory --allow-network-connections all \\
-                cef bundle --product \(scaffold.name) --open
+                cef bundle --product \(scaffold.name)
+            open dist/\(scaffold.name).app
         """ + (scaffold.makesXcodeProject ? "\n\n  Or open \(scaffold.name).xcodeproj in Xcode and Run." : ""))
     }
 
