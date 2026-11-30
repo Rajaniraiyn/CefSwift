@@ -332,7 +332,7 @@ with `void `.
 `Xcode/XcodeExample.xcodeproj` is a SwiftUI app built by Xcode rather than
 SwiftPM: one `CefWebView`, as in Minimal. It depends on the CefSwift
 checkout as a local package and is set up as
-[the README](../README.md#with-xcode) describes: App Sandbox off,
+[Xcode](../docs/bundling.md#xcode) describes: App Sandbox off,
 [`CefSwift.xcconfig`](Xcode/CefSwift.xcconfig) as the target's
 configuration file, and the CefSwift Run Script phase. It signs ad hoc
 ("Sign to Run Locally"), so it builds without a team.
