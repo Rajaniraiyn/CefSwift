@@ -64,22 +64,22 @@ look like UI.
 
 | File | Size | What it is | Meant for |
 |---|---|---|---|
-| [`browser-demo-1080p.mp4`](media/browser-demo-1080p.mp4) | 1920×1080, 29 s, H.264, no audio, 1.5 MB | Title card; new tabs and tab switching; address bar suggestions; the SwiftUI find bar; the Web Store install prompt; `chrome://extensions` and `chrome://history`; a streaming site opening in a WebKit tab; the Gallery's offscreen card; end card | X thread post 1 (16:9), docs home, HN comment link |
-| [`browser-demo.mp4`](media/browser-demo.mp4) | 1280×720, 0.6 MB | The same cut, smaller | README (`<video>` in a GitHub comment or release, or linked from the hero) |
-| [`browser-demo.gif`](media/browser-demo.gif) | 800 px, 9 s loop, 0.3 MB | The tab switching and suggestions part, looping | README hero where video does not play |
-| [`browser-demo-poster.jpg`](media/browser-demo-poster.jpg) | 1920×1080 | A frame of the cut | `poster` for the video on the docs site |
+| [`browser-demo-1080p.mp4`](media/browser-demo-1080p.mp4) | 1920×1080, 30 s, H.264, no audio, 1.4 MB | An app made from the `browser` template, tabs down the side. 0:00 switching tabs (swift.org, the SwiftUI docs, Wikipedia, the CefSwift repository; chromium.org asleep in the rail); 0:06 a new tab, typing `chromium` in the address bar with Chromium's suggestions; 0:11 uBlock Origin Lite from the Chrome Web Store through Chromium's install prompt, its button then in the SwiftUI toolbar; 0:16 `chrome://extensions`; 0:19 `chrome://history`; 0:21 the find bar on Wikipedia; 0:25 the sleeping chromium.org tab loading again when selected; 0:28 end card with the repository URL | X thread post 1 (16:9), docs home, HN comment link |
+| [`browser-demo.mp4`](media/browser-demo.mp4) | 1280×720, 0.7 MB | The same cut, smaller | README (`<video>` in a GitHub comment or release, or linked from the hero) |
+| [`browser-demo.gif`](media/browser-demo.gif) | 800 px, 9.6 s loop, 0.5 MB | The tab switching and address bar suggestions, looping | README hero where video does not play |
+| [`browser-demo-poster.jpg`](media/browser-demo-poster.jpg) | 1920×1080 | The find bar frame of the cut | `poster` for the video on the docs site |
 
-The tab switching, `chrome://` pages and WebKit parts of the video are
-screen recordings of the running app (ScreenCaptureKit, the app's own
-windows only). The suggestions, find bar, Web Store and Gallery parts are
-real screenshots held for a few seconds each, because those states needed
-the app in front while the machine was in use.
+The whole video is one screen recording of the running app, cut down
+with ffmpeg: ScreenCaptureKit filtered to the app's own windows (nothing
+else on the display is captured, so Chromium's install prompt and bubbles
+show but no other app does), at the window's Retina size, with a fresh
+cache directory and no account. A driver kept outside the repository put
+the app through the story with its own API (`CefTab.select()`,
+`CefPage.discard()`, the find session, the address field) and pressed the
+install prompt's button through the dialog's accessibility element.
 
 ### Not captured yet
 
-- **A discarded tab.** `CefPage.discard()` on a background tab of a
-  `CefChromeWindow` threw `not discardable: visible` in this run, so the
-  rail's asleep indicator is not shown.
 - **The passkey sheet.** Creating a passkey needs a click in the page and
   the app in front; `gallery-passkeys.png` shows the demo before that.
 - **Bookmarks and History menus**, the Manage Extensions window and the
@@ -87,10 +87,14 @@ the app in front while the machine was in use.
 
 ### Reproducing the captures
 
-The screenshots and video frames came from the Browser and Gallery
-examples, bundled with `swift package --package-path Examples … cef bundle`,
-and captured window by window (`screencapture -l`, the app's own windows
-only). The cards and thread images are HTML rendered by a headless
+The screenshots came from the Browser and Gallery examples, bundled with
+`swift package --package-path Examples … cef bundle`, and captured window
+by window (`screencapture -l`, the app's own windows only). The video came
+from an app made with `cefswift new MyBrowser --template browser` and
+bundled with `swift package … cef bundle --product MyBrowser`, started with
+`-tabsAtTheSide YES -appearance light -cacheDirectory <new dir>
+-pinnedExtensions "(ddkjiahejlhfcafbddmgiahcphecmpfh)"` and the five pages
+in `-urls`. The cards and thread images are HTML rendered by a headless
 Chromium at their exact size.
 
 The hero is the Browser's own `-screenshot` of its window (1280×800
