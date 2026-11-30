@@ -7,7 +7,8 @@
 #       | sh -s -- MyBrowser --template browser
 #   cd MyBrowser
 #   swift package --allow-writing-to-package-directory --allow-network-connections all \
-#       cef bundle --product MyBrowser --open
+#       cef bundle --product MyBrowser
+#   open dist/MyBrowser.app
 #
 # Arguments are those of `cefswift new` (`--template browser|app|minimal`,
 # `--xcode`, `--bundle-id`, …). CEFSWIFT_REF picks the branch or release tag

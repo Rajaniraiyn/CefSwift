@@ -33,7 +33,7 @@ downloads, find bar, tab discarding) in two commands:
 curl -fsSL https://raw.githubusercontent.com/Rajaniraiyn/CefSwift/main/Scripts/new-app.sh \
     | sh -s -- MyBrowser --template browser
 cd MyBrowser && swift package --allow-writing-to-package-directory --allow-network-connections all \
-    cef bundle --product MyBrowser --open
+    cef bundle --product MyBrowser && open dist/MyBrowser.app
 ```
 
 `--template app` gives an app shell of web pages, `minimal` one web view,

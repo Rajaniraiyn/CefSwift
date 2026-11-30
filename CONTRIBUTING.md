@@ -121,7 +121,7 @@ template against your checkout to try it:
 ```sh
 swift run cefswift new MyBrowser --output /tmp/MyBrowser --cefswift-path "$PWD"
 swift package --package-path /tmp/MyBrowser --allow-writing-to-package-directory \
-    --allow-network-connections all cef bundle --product MyBrowser --open
+    --allow-network-connections all cef bundle --product MyBrowser && open /tmp/MyBrowser/dist/MyBrowser.app
 ```
 
 CI's `templates` job generates each template, builds and runs its tests,
