@@ -1,30 +1,30 @@
 {
-  "cef": "158.0.6+g23f1736+chromium-158.0.8127.89",
-  "chromium": "158.0.8127.89",
+  "cef": "158.0.7+g8900448+chromium-158.0.8127.108",
+  "chromium": "158.0.8127.108",
   "channel": "stable",
   "platforms": {
     "macosarm64": {
       "minimal": {
-        "name": "cef_binary_158.0.6+g23f1736+chromium-158.0.8127.89_macosarm64_minimal.tar.bz2",
-        "sha1": "63faae7ccd6a497430c06d26b17c4cac20dca387",
-        "size": 140851604
+        "name": "cef_binary_158.0.7+g8900448+chromium-158.0.8127.108_macosarm64_minimal.tar.bz2",
+        "sha1": "065a3f6ef3b792f634a000043e66904435a40b9f",
+        "size": 140860980
       },
       "standard": {
-        "name": "cef_binary_158.0.6+g23f1736+chromium-158.0.8127.89_macosarm64.tar.bz2",
-        "sha1": "52386c197a5a8f7c41fb06ffb78773e00afa957d",
-        "size": 317479799
+        "name": "cef_binary_158.0.7+g8900448+chromium-158.0.8127.108_macosarm64.tar.bz2",
+        "sha1": "2f7c88edad247ca465a96e1521fd48fdeb6ba677",
+        "size": 317346151
       }
     },
     "macosx64": {
       "minimal": {
-        "name": "cef_binary_158.0.6+g23f1736+chromium-158.0.8127.89_macosx64_minimal.tar.bz2",
-        "sha1": "49f270a76788af4ff8d5d6de05b1adf22377108c",
-        "size": 149303893
+        "name": "cef_binary_158.0.7+g8900448+chromium-158.0.8127.108_macosx64_minimal.tar.bz2",
+        "sha1": "7bbdda4e68b311ad5b62aa163b64e3afbfd870c1",
+        "size": 149281486
       },
       "standard": {
-        "name": "cef_binary_158.0.6+g23f1736+chromium-158.0.8127.89_macosx64.tar.bz2",
-        "sha1": "fbd8d3837a5ab42bb0f04e9191f664302a2ca34e",
-        "size": 360051036
+        "name": "cef_binary_158.0.7+g8900448+chromium-158.0.8127.108_macosx64.tar.bz2",
+        "sha1": "c8b8ac166f7153d81f0e5c2e8e6030f7b3985fe8",
+        "size": 360268397
       }
     }
   }
