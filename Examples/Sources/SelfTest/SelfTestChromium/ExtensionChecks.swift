@@ -19,8 +19,8 @@ extension SelfTest {
     static let extensionPhaseKey = "SELFTEST_EXTENSIONS_PHASE"
     /// uBlock Origin Lite: free, small, from Google's store.
     static let storeExtensionByID = "ddkjiahejlhfcafbddmgiahcphecmpfh"
-    /// JSON Formatter, installed through the store's page.
-    static let storeExtensionByPage = "bcjindcccaagfpapjjmafapmmgkkhgoa"
+    /// Google Translate, installed through the store's page.
+    static let storeExtensionByPage = "aapbdbdomjkkjkaonfhkkikfgjllcleb"
 
     package static func extensionChecks() async {
         if ProcessInfo.processInfo.environment[extensionDumpEnvironmentKey] != nil {
@@ -441,7 +441,7 @@ extension SelfTest {
         try? await Task.sleep(for: .seconds(2))
         let before = Set(NSApp.windows.map(ObjectIdentifier.init))
         let clicked = try? await page.evaluateJavaScript("""
-            (() => { const b = [...document.querySelectorAll('button')].find(b => /Add to/i.test(b.innerText)); if (!b) return 'none'; b.click(); return 'clicked'; })()
+            (() => { const b = [...document.querySelectorAll('button')].find(b => /Add to/i.test(b.innerText)); if (!b) return 'none at ' + location.href; b.click(); return 'clicked'; })()
             """, userGesture: true)
         var dialog: NSWindow?
         _ = await waitUntil(timeout: .seconds(10)) {
