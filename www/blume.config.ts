@@ -83,9 +83,7 @@ export default defineConfig({
   seo: { sitemap: true, robots: true, structuredData: true, og: { enabled: true } },
   deployment: {
     output: "static",
-    site: (process.env.PAGES_ORIGIN || "https://rajaniraiyn.dev").replace(/^http:/, "https:"),
-    // GitHub Pages serves the site at the repository's name, and paths are
-    // case-sensitive: /CefSwift, never /cefswift.
-    base: process.env.PAGES_BASE_PATH || "/CefSwift",
+    site: (process.env.PAGES_ORIGIN || "https://cefswift.rajaniraiyn.dev").replace(/^http:/, "https:"),
+    base: process.env.PAGES_BASE_PATH || "/",
   },
 });
