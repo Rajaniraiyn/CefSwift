@@ -19,10 +19,10 @@ address-bar suggestions are Swift types; your app draws the interface.
   <img alt="The Browser example: Chromium's tabs in a SwiftUI sidebar, Chromium's own chrome://extensions page with uBlock Origin Lite, and the extension's button in the SwiftUI toolbar" src="docs/images/browser-hero-light.png">
 </picture>
 
-**[Docs](https://rajaniraiyn.dev/CefSwift/)** ·
-[Your first browser](https://rajaniraiyn.dev/CefSwift/start/first-browser) ·
+**[Docs](https://cefswift.rajaniraiyn.dev/)** ·
+[Your first browser](https://cefswift.rajaniraiyn.dev/start/first-browser) ·
 [Examples](Examples/README.md) ·
-[Known limits](https://rajaniraiyn.dev/CefSwift/reference/known-limits)
+[Known limits](https://cefswift.rajaniraiyn.dev/reference/known-limits)
 
 ## Quick start
 
@@ -96,7 +96,7 @@ CefWebView(url: URL(string: "https://example.com")!)
 - **Embedding**: `CefWebView` windowed or offscreen, a typed JavaScript bridge, custom schemes, request filters, the DevTools Protocol
 - **Bundling and signing** with one command, from SwiftPM or Xcode
 
-Each item is a page on the [docs site](https://rajaniraiyn.dev/CefSwift/).
+Each item is a page on the [docs site](https://cefswift.rajaniraiyn.dev/).
 
 ## Against Chrome
 
@@ -122,7 +122,7 @@ to `Package.swift`, or the same URL in Xcode's Add Package Dependencies.
 Depend on `CefSwiftUI` (or `CefKit` for AppKit alone), add `CefChromium`
 for browser features, and replace `App` with `CefSwiftApp`. Chromium runs
 only from an app bundle, so build with `swift package cef bundle` rather
-than `swift run`. [Install](https://rajaniraiyn.dev/CefSwift/start/install)
+than `swift run`. [Install](https://cefswift.rajaniraiyn.dev/start/install)
 covers SwiftPM and Xcode step by step.
 
 With a coding agent, `npx skills add Rajaniraiyn/CefSwift` installs the
